@@ -1,0 +1,790 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:flute/online_music/aggregated_music_provider.dart';
+import 'package:flute/online_music/newpipe/newpipe_music_provider.dart';
+import 'package:flute/online_music/online_music_models.dart';
+import 'package:flute/online_music/online_music_provider.dart';
+import 'package:flute/online_music/strict_query_relevance_filter.dart';
+import 'package:flute/online_music/verified_track_matcher.dart';
+import 'package:flute/online_music/youtube/youtube_online_music_provider.dart';
+import 'package:flute/stream_links/stream_link_models.dart';
+import 'package:flute/stream_links/youtube/youtube_stream_resolver.dart';
+
+class _FakeJioSaavn implements OnlineMusicProvider {
+  List<OnlineTrackResult> searchResponse = const <OnlineTrackResult>[];
+  bool shouldThrow = false;
+  Future<void>? searchGate;
+
+  @override
+  String get providerId => OnlineSourceProviders.jiosaavn;
+
+  @override
+  Future<List<String>> fetchAutocompleteSuggestions(String query) async =>
+      const <String>[];
+
+  @override
+  void clearCache() {}
+
+  @override
+  Future<List<OnlineTrackResult>> findAlternateSources(
+    OnlineTrackResult seed, {
+    Duration durationTolerance = const Duration(seconds: 15),
+  }) async => searchResponse;
+
+  @override
+  Future<List<Uri>> resolveAudioCandidates(
+    String encryptedMediaUrl,
+    AudioQualityMode quality, {
+    String? sourceProvider,
+  }) async => <Uri>[
+    Uri.parse('https://aac.saavncdn.com/${encryptedMediaUrl}_96.mp4'),
+  ];
+
+  @override
+  Future<Uri> resolveAudioStream(
+    String encryptedMediaUrl,
+    AudioQualityMode quality, {
+    String? sourceProvider,
+  }) async => Uri.parse('https://aac.saavncdn.com/${encryptedMediaUrl}_96.mp4');
+
+  @override
+  Future<PastedLinkResolution> resolvePastedLink(String rawUrl) =>
+      throw UnimplementedError();
+
+  @override
+  Future<ResolvedAudioStream> resolvePlayableStream(
+    String streamToken,
+    AudioQualityMode quality, {
+    String? sourceProvider,
+    int retryStep = 0,
+    bool forceRefresh = false,
+  }) async => ResolvedAudioStream(
+    streamUri: Uri.parse('https://aac.saavncdn.com/${streamToken}_96.mp4'),
+    contentType: 'audio/mp4',
+  );
+
+  @override
+  Future<OnlineSearchPage> searchSongs(
+    String query, {
+    int page = 1,
+    int limit = 30,
+    OnlineSearchSourceFilter sourceFilter = OnlineSearchSourceFilter.all,
+  }) async {
+    await searchGate;
+    if (shouldThrow) {
+      throw const OnlineMusicException('JioSaavn temporarily down');
+    }
+    return OnlineSearchPage(
+      items: searchResponse,
+      page: page,
+      hasMore: false,
+      total: searchResponse.length,
+    );
+  }
+}
+
+class _FakeYouTubeCatalogGateway implements YouTubeCatalogGateway {
+  List<YouTubeCatalogEntry> searchEntries = const <YouTubeCatalogEntry>[];
+  ({String title, List<YouTubeCatalogEntry> entries}) playlistResult = (
+    title: 'Roadtrip Acoustic Mix',
+    entries: const <YouTubeCatalogEntry>[],
+  );
+  YouTubeCatalogEntry singleVideo = const YouTubeCatalogEntry(
+    videoId: 'ytSingle01',
+    title: 'Night Drive',
+    author: 'Indie Band - Topic',
+    duration: Duration(minutes: 3, seconds: 40),
+  );
+
+  @override
+  Future<({String title, List<YouTubeCatalogEntry> entries})> getPlaylist(
+    String playlistId,
+  ) async => playlistResult;
+
+  @override
+  Future<YouTubeCatalogEntry> getVideo(String videoId) async => singleVideo;
+
+  @override
+  Future<({List<YouTubeCatalogEntry> entries, bool hasMore})> searchVideos(
+    String query, {
+    int page = 1,
+  }) async => (entries: searchEntries, hasMore: false);
+}
+
+class _StubYouTubeGateway implements YouTubeClientGateway {
+  final List<AudioQualityMode> requestedQualities = <AudioQualityMode>[];
+
+  @override
+  Future<List<YouTubeAudioCandidate>> getAudioOnlyStreams(
+    String videoId, {
+    YouTubeClientProfile clientProfile = YouTubeClientProfile.androidVr,
+  }) async {
+    return <YouTubeAudioCandidate>[
+      YouTubeAudioCandidate(
+        url: Uri.parse(
+          'https://rr1---sn.googlevideo.com/videoplayback?id=$videoId&itag=140',
+        ),
+        bitrateBitsPerSecond: 128000,
+        containerName: 'mp4',
+        mimeType: 'audio/mp4',
+        codec: 'mp4a.40.2',
+        contentLength: 3000000,
+        clientProfile: clientProfile,
+      ),
+    ];
+  }
+
+  @override
+  Future<({String title, Duration? duration, bool isLive})> getVideoInfo(
+    String videoId,
+  ) async => (
+    title: 'Stub Video',
+    duration: const Duration(minutes: 3),
+    isLive: false,
+  );
+}
+
+void main() {
+  test('YouTubeOnlineMusicProvider filters Shorts (<30s), live streams, and >20m videos, cleans Topic suffix, imports playlists, and steps quality', () async {
+    final _FakeYouTubeCatalogGateway catalog = _FakeYouTubeCatalogGateway();
+    catalog.searchEntries = const <YouTubeCatalogEntry>[
+      YouTubeCatalogEntry(
+        videoId: 'short1',
+        title: 'Kesariya Short Clip',
+        author: 'Clipper',
+        duration: Duration(seconds: 18),
+      ),
+      YouTubeCatalogEntry(
+        videoId: 'live1',
+        title: 'Kesariya 24/7 Live Radio',
+        author: 'Radio',
+        duration: Duration(minutes: 4),
+        isLive: true,
+      ),
+      YouTubeCatalogEntry(
+        videoId: 'long1',
+        title: 'Kesariya 1 Hour LoFi Mashup',
+        author: 'LongChannel',
+        duration: Duration(minutes: 45),
+      ),
+      YouTubeCatalogEntry(
+        videoId: 'realVideo01',
+        title: 'Kesariya',
+        author: 'Arijit Singh - Topic',
+        duration: Duration(minutes: 4, seconds: 28),
+      ),
+    ];
+
+    final YouTubeStreamResolver streamResolver = YouTubeStreamResolver(
+      gateway: _StubYouTubeGateway(),
+      streamProbe: (_, _) async => const YouTubeProbeResult(
+        statusCode: 206,
+        bytesRead: 512,
+        totalLength: 3000000,
+      ),
+    );
+    final YouTubeOnlineMusicProvider yt = YouTubeOnlineMusicProvider(
+      gateway: catalog,
+      streamResolver: streamResolver,
+    );
+
+    final OnlineSearchPage searchPage = await yt.searchSongs('Kesariya');
+    expect(searchPage.items, hasLength(1));
+    expect(searchPage.items.single.remoteId, 'realVideo01');
+    expect(searchPage.items.single.artist, 'Arijit Singh');
+    expect(searchPage.items.single.providerId, OnlineSourceProviders.youtube);
+
+    // Playlist import skips live/short and imports music entries
+    catalog.playlistResult = (
+      title: 'Chill Hindi Acoustic',
+      entries: const <YouTubeCatalogEntry>[
+        YouTubeCatalogEntry(
+          videoId: 'pl1',
+          title: 'Song One',
+          author: 'Artist One - Topic',
+          duration: Duration(minutes: 3, seconds: 20),
+        ),
+        YouTubeCatalogEntry(
+          videoId: 'plShort',
+          title: 'Intro Bumper',
+          author: 'Bumper',
+          duration: Duration(seconds: 5),
+        ),
+      ],
+    );
+    final OnlinePlaylistImportResult imported = await yt.importPlaylist(
+      Uri.parse('https://www.youtube.com/playlist?list=PL123456'),
+    );
+    expect(imported.playlistTitle, 'Chill Hindi Acoustic');
+    expect(imported.tracks.single.remoteId, 'pl1');
+    expect(imported.tracks.single.artist, 'Artist One');
+
+    // Step-down quality ladder reaches balanced then throws exhausted on high+3
+    final ResolvedAudioStream step0 = await yt.resolvePlayableStream(
+      'https://www.youtube.com/watch?v=realVideo01',
+      AudioQualityMode.balanced,
+      retryStep: 0,
+    );
+    expect(step0.byteStreamFactory, isNotNull);
+    await expectLater(
+      () => yt.resolvePlayableStream(
+        'https://www.youtube.com/watch?v=realVideo01',
+        AudioQualityMode.balanced,
+        retryStep: 2,
+      ),
+      throwsA(
+        isA<OnlineMusicException>().having(
+          (OnlineMusicException e) => e.code,
+          'code',
+          'online_fallbacks_exhausted',
+        ),
+      ),
+    );
+  });
+
+  test(
+    'alternate lookup keeps healthy providers when another times out',
+    () async {
+      final _FakeJioSaavn jio = _FakeJioSaavn()
+        ..searchGate = Completer<void>().future;
+      final _FakeYouTubeCatalogGateway gateway = _FakeYouTubeCatalogGateway()
+        ..searchEntries = const <YouTubeCatalogEntry>[
+          YouTubeCatalogEntry(
+            videoId: 'exact',
+            title: 'Aurora Nights (Official Video)',
+            author: 'Synth Duo - Topic',
+            duration: Duration(seconds: 180),
+          ),
+          YouTubeCatalogEntry(
+            videoId: 'cover',
+            title: 'Aurora Nights (Cover)',
+            author: 'Synth Duo',
+            duration: Duration(seconds: 180),
+          ),
+        ];
+      final AggregatedOnlineMusicProvider provider =
+          AggregatedOnlineMusicProvider(
+            jioSaavnProvider: jio,
+            youTubeProvider: YouTubeOnlineMusicProvider(
+              gateway: gateway,
+              streamResolver: YouTubeStreamResolver(
+                gateway: _StubYouTubeGateway(),
+              ),
+            ),
+            providerTimeout: const Duration(milliseconds: 40),
+          );
+      final List<OnlineTrackResult> matches = await provider
+          .findAlternateSources(
+            const OnlineTrackResult(
+              providerId: OnlineSourceProviders.audius,
+              remoteId: 'original',
+              title: 'Aurora Nights',
+              artist: 'Synth Duo',
+              durationMs: 180000,
+              encryptedMediaUrl: 'original',
+            ),
+          );
+      expect(matches.map((track) => track.remoteId), <String>['exact']);
+      provider.clearCache();
+    },
+  );
+
+  test('AggregatedOnlineMusicProvider merges parallel results, prefers JioSaavn on duplicates, drops junk via strict relevance, handles pasted links, and finds ±15s cross-provider fallbacks', () async {
+    final _FakeJioSaavn jio = _FakeJioSaavn();
+    final _FakeYouTubeCatalogGateway ytCatalog = _FakeYouTubeCatalogGateway();
+    final YouTubeOnlineMusicProvider yt = YouTubeOnlineMusicProvider(
+      gateway: ytCatalog,
+      streamResolver: YouTubeStreamResolver(
+        gateway: _StubYouTubeGateway(),
+        streamProbe: (_, _) async =>
+            const YouTubeProbeResult(statusCode: 206, bytesRead: 512),
+      ),
+    );
+    final AggregatedOnlineMusicProvider aggregated =
+        AggregatedOnlineMusicProvider(
+          jioSaavnProvider: jio,
+          youTubeProvider: yt,
+        );
+
+    jio.searchResponse = const <OnlineTrackResult>[
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.jiosaavn,
+        remoteId: 'jio-kesariya',
+        title: 'Kesariya',
+        artist: 'Arijit Singh',
+        album: 'Brahmastra',
+        durationMs: 268000,
+        encryptedMediaUrl: 'enc-kesariya',
+      ),
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.jiosaavn,
+        remoteId: 'jio-junk',
+        title: 'Random Unrelated Trending Mix',
+        artist: 'DJ Nobody',
+        durationMs: 180000,
+        encryptedMediaUrl: 'enc-junk',
+      ),
+    ];
+
+    ytCatalog.searchEntries = const <YouTubeCatalogEntry>[
+      YouTubeCatalogEntry(
+        videoId: 'yt-kesariya',
+        title: 'Kesariya (Official Video)',
+        author: 'Arijit Singh',
+        duration: Duration(minutes: 4, seconds: 28),
+      ),
+      YouTubeCatalogEntry(
+        videoId: 'yt-kesariya-unplugged',
+        title: 'Kesariya Unplugged Acoustic',
+        author: 'Nikhita Acoustic',
+        duration: Duration(minutes: 3, seconds: 50),
+      ),
+    ];
+
+    // 1. All filter merges & dedupes near-identical title+artist preferring JioSaavn
+    final OnlineSearchPage allPage = await aggregated.searchSongs(
+      'Kesariya',
+      sourceFilter: OnlineSearchSourceFilter.all,
+    );
+    expect(allPage.items.map((OnlineTrackResult r) => r.remoteId), <String>[
+      'jio-kesariya',
+      'yt-kesariya-unplugged',
+    ]);
+
+    // 2. Unrelated gibberish query drops unrelated filler -> empty page!
+    final OnlineSearchPage junkPage = await aggregated.searchSongs(
+      'Xyzzy Qwerty Flubber',
+      sourceFilter: OnlineSearchSourceFilter.all,
+    );
+    expect(junkPage.items, isEmpty);
+    expect(junkPage.total, 0);
+
+    // 3. Direct HTTPS audio URL resolution
+    final PastedLinkResolution direct = await aggregated.resolvePastedLink(
+      'https://cdn.example.com/audio/01%20-%20Aurora%20Breeze.mp3',
+    );
+    expect(direct, isA<PastedSingleTrackLink>());
+    final OnlineTrackResult directTrack =
+        (direct as PastedSingleTrackLink).track;
+    expect(directTrack.providerId, OnlineSourceProviders.directUrl);
+    expect(directTrack.title, 'Aurora Breeze');
+
+    // 4. Cross-provider fallback matches ±15s duration across alternate provider
+    final List<OnlineTrackResult> alternates = await aggregated
+        .findAlternateSources(
+          const OnlineTrackResult(
+            providerId: OnlineSourceProviders.youtube,
+            remoteId: 'yt-kesariya',
+            title: 'Kesariya',
+            artist: 'Arijit Singh',
+            durationMs: 268000,
+            encryptedMediaUrl: 'https://www.youtube.com/watch?v=yt-kesariya',
+          ),
+        );
+    expect(alternates.single.remoteId, 'jio-kesariya');
+
+    // 5. Partial provider error still surfaces healthy provider results
+    jio.shouldThrow = true;
+    final OnlineSearchPage partial = await aggregated.searchSongs(
+      'Kesariya',
+      sourceFilter: OnlineSearchSourceFilter.all,
+    );
+    expect(partial.items, isNotEmpty);
+    expect(StrictQueryRelevanceFilter.tokenizeQuery('the song of'), <String>[
+      'the',
+      'song',
+      'of',
+    ]);
+
+    // 6. Typo-tolerant relevance matching (`feell` -> `Feel`, prefix `feel` -> `Feeling`, 1-edit `feal` -> `Feel`)
+    const List<OnlineTrackResult> typoCandidates = <OnlineTrackResult>[
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.jiosaavn,
+        remoteId: 'feel-1',
+        title: 'Feel My Love',
+        artist: 'KK',
+        album: 'Arya',
+        encryptedMediaUrl: 'enc-feel-1',
+      ),
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.jiosaavn,
+        remoteId: 'feel-2',
+        title: 'Feeling Good',
+        artist: 'Nina Simone',
+        encryptedMediaUrl: 'enc-feel-2',
+      ),
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.jiosaavn,
+        remoteId: 'junk-99',
+        title: 'Completely Unrelated Dancefloor',
+        artist: 'Random DJ',
+        encryptedMediaUrl: 'enc-junk-99',
+      ),
+    ];
+
+    final List<OnlineTrackResult> repeatedMatches =
+        StrictQueryRelevanceFilter.filterMergeAndRank('feell', typoCandidates);
+    expect(
+      repeatedMatches.map((OnlineTrackResult t) => t.title),
+      containsAll(<String>['Feel My Love', 'Feeling Good']),
+    );
+    expect(
+      repeatedMatches.any((OnlineTrackResult t) => t.remoteId == 'junk-99'),
+      isFalse,
+    );
+
+    final List<OnlineTrackResult> oneEditMatches =
+        StrictQueryRelevanceFilter.filterMergeAndRank('feal', typoCandidates);
+    expect(
+      oneEditMatches.any((OnlineTrackResult t) => t.title == 'Feel My Love'),
+      isTrue,
+    );
+
+    expect(
+      StrictQueryRelevanceFilter.filterMergeAndRank('qzxwvut', typoCandidates),
+      isEmpty,
+    );
+  });
+
+  test('3-tier studio partitioning locks official consensus tracks at #1, pushes remixes/8D/covers/karaoke to Tier 3 bottom, and promotes explicit variant searches', () {
+    final List<OnlineTrackResult> noisyPool = <OnlineTrackResult>[
+      // Exact-title fan remix & slowed & 8D & cover & karaoke
+      const OnlineTrackResult(
+        providerId: OnlineSourceProviders.youtube,
+        remoteId: 'yt-remix-1',
+        title: 'Blinding Lights Remix',
+        artist: 'Club DJ',
+        durationMs: 210000,
+        encryptedMediaUrl: 'https://youtube.com/watch?v=r1',
+      ),
+      const OnlineTrackResult(
+        providerId: OnlineSourceProviders.youtube,
+        remoteId: 'yt-slowed-1',
+        title: 'Blinding Lights (Slowed + Reverb)',
+        artist: 'Slowed Vibes',
+        durationMs: 225000,
+        encryptedMediaUrl: 'https://youtube.com/watch?v=s1',
+      ),
+      const OnlineTrackResult(
+        providerId: OnlineSourceProviders.youtube,
+        remoteId: 'yt-slowed-dup',
+        title: 'Blinding Lights (Slowed + Reverb) [Full Video Song]',
+        artist: 'Slowed Edits',
+        durationMs: 228000,
+        encryptedMediaUrl: 'https://youtube.com/watch?v=s2',
+      ),
+      const OnlineTrackResult(
+        providerId: OnlineSourceProviders.youtube,
+        remoteId: 'yt-8d',
+        title: 'Blinding Lights 8D',
+        artist: '8D Beats',
+        durationMs: 205000,
+        encryptedMediaUrl: 'https://youtube.com/watch?v=8d',
+      ),
+      const OnlineTrackResult(
+        providerId: OnlineSourceProviders.youtube,
+        remoteId: 'yt-cover',
+        title: 'Blinding Lights Cover',
+        artist: 'Acoustic Cover Channel',
+        durationMs: 195000,
+        encryptedMediaUrl: 'https://youtube.com/watch?v=cov',
+      ),
+      const OnlineTrackResult(
+        providerId: OnlineSourceProviders.youtube,
+        remoteId: 'yt-karaoke',
+        title: 'Blinding Lights Karaoke',
+        artist: 'Karaoke Star',
+        durationMs: 200000,
+        encryptedMediaUrl: 'https://youtube.com/watch?v=kar',
+      ),
+      // Tier 2 secondary official acoustic
+      const OnlineTrackResult(
+        providerId: OnlineSourceProviders.jiosaavn,
+        remoteId: 'js-unplugged',
+        title: 'Blinding Lights (Unplugged)',
+        artist: 'The Weeknd',
+        durationMs: 198000,
+        encryptedMediaUrl: 'enc-unplugged',
+      ),
+      // Same Tier 1 official studio track across 3 studio catalogs (should merge to 1 top row)
+      const OnlineTrackResult(
+        providerId: OnlineSourceProviders.deezer,
+        remoteId: 'dz-bl',
+        title: 'Blinding Lights',
+        artist: 'The Weeknd',
+        album: 'After Hours',
+        durationMs: 200040,
+        popularityRank: 980000,
+        artworkUrl:
+            'https://e-cdns-images.dzcdn.net/images/cover/dz/500x500.jpg',
+        encryptedMediaUrl: 'deezer::bl',
+      ),
+      const OnlineTrackResult(
+        providerId: OnlineSourceProviders.itunes,
+        remoteId: 'it-bl',
+        title: 'Blinding Lights',
+        artist: 'The Weeknd',
+        album: 'After Hours',
+        durationMs: 200040,
+        artworkUrl: 'https://is1-mzstatic.com/1000x1000bb.jpg',
+        encryptedMediaUrl: 'itunes::bl',
+      ),
+      const OnlineTrackResult(
+        providerId: OnlineSourceProviders.jiosaavn,
+        remoteId: 'js-bl',
+        title: 'Blinding Lights',
+        artist: 'The Weeknd',
+        album: 'After Hours',
+        durationMs: 200000,
+        artworkUrl: 'https://c.saavncdn.com/bl/150x150.jpg',
+        encryptedMediaUrl: 'enc-js-bl',
+      ),
+    ];
+
+    final List<OnlineTrackResult> normal =
+        StrictQueryRelevanceFilter.filterMergeAndRank(
+          'blinding lights',
+          noisyPool,
+        );
+
+    // Merged official track appears ONCE at #1 with consensus + high-res art + rank
+    expect(normal.first.title, 'Blinding Lights');
+    expect(normal.first.providerId, OnlineSourceProviders.jiosaavn);
+    expect(normal.first.artworkUrl, 'https://is1-mzstatic.com/1000x1000bb.jpg');
+    expect(normal.first.popularityRank, 980000);
+    expect(
+      normal
+          .where((OnlineTrackResult t) => t.title == 'Blinding Lights')
+          .length,
+      1,
+    );
+
+    // Tier 2 acoustic appears strictly after Tier 1 and before Tier 3 remixes
+    expect(normal[1].title, 'Blinding Lights (Unplugged)');
+    expect(normal[1].remoteId, 'js-unplugged');
+
+    // Duplicate slowed uploads collapsed & Tier 3 strictly pushed to bottom
+    final int tier3Start = normal.indexWhere(
+      (OnlineTrackResult t) =>
+          StrictQueryRelevanceFilter.classifyTier('blinding lights', t) ==
+          SearchResultTier.derivativeRemix,
+    );
+    expect(tier3Start, 2);
+    expect(
+      normal.where((OnlineTrackResult t) => t.title.contains('Slowed')).length,
+      1,
+    );
+
+    // Partitioning keeps Top result Tier 1 & moves Tier 3 into bottom remixes
+    final part = StrictQueryRelevanceFilter.partitionByTier(
+      'blinding lights',
+      normal,
+    );
+    expect(part.hasTier1TopResult, isTrue);
+    expect(part.topResult?.title, 'Blinding Lights');
+    expect(part.songs.map((t) => t.title), <String>[
+      'Blinding Lights (Unplugged)',
+    ]);
+    expect(part.remixes.length, greaterThanOrEqualTo(4));
+    expect(
+      part.remixes.every(
+        (OnlineTrackResult t) =>
+            StrictQueryRelevanceFilter.classifyTier('blinding lights', t) ==
+            SearchResultTier.derivativeRemix,
+      ),
+      isTrue,
+    );
+
+    // Explicit variant search promotes matching variant cleanly
+    final List<OnlineTrackResult> remixSearch =
+        StrictQueryRelevanceFilter.filterMergeAndRank(
+          'blinding lights remix',
+          noisyPool,
+        );
+    expect(remixSearch.first.title, 'Blinding Lights Remix');
+
+    final List<OnlineTrackResult> slowedSearch =
+        StrictQueryRelevanceFilter.filterMergeAndRank(
+          'blinding lights slowed',
+          noisyPool,
+        );
+    expect(slowedSearch.first.title, contains('Slowed + Reverb'));
+  });
+
+  test('VerifiedTrackMatcher supports 2-tier matching, label-channel artist-in-title, noise normalization, and strict variant blocking', () {
+    // 1. Noise stripping + label channel with artist inside title -> Tier 1
+    final TrackMatchEvaluation? labelMatch = VerifiedTrackMatcher.evaluate(
+      title: 'Kesariya (From "Brahmastra") [4K]',
+      artist: 'Arijit Singh',
+      album: 'Brahmastra',
+      durationMs: 268000,
+      candidateTitle:
+          'Kesariya (Official Video) (Lyrical) (Full Song) [HD] | Arijit Singh feat. Pritam',
+      candidateArtist: 'Sony Music India',
+      candidateDurationMs: 274000, // +6s within Tier 1 ±12s
+    );
+    expect(labelMatch, isNotNull);
+    expect(labelMatch!.tier, TrackMatchTier.tier1HighConfidence);
+
+    // 2. Tier 2 broad match with ±15-25s intro/outro on official label channel
+    final TrackMatchEvaluation? tier2Video = VerifiedTrackMatcher.evaluate(
+      title: 'Arabic Kuthu',
+      artist: 'Anirudh Ravichander',
+      album: 'Beast',
+      durationMs: 280000,
+      candidateTitle: 'Arabic Kuthu - Full Video Song | Beast | Thalapathy Vijay',
+      candidateArtist: 'Sun TV',
+      candidateDurationMs: 302000, // +22s within Tier 2 ±35s
+    );
+    expect(tier2Video, isNotNull);
+    expect(tier2Video!.tier, TrackMatchTier.tier2BroadFallback);
+
+    // 3. Variants always rejected across all tiers unless requested
+    for (final String variant in const <String>[
+      'Cover',
+      'Remix',
+      'Slowed + Reverb',
+      'Karaoke',
+      '8D Audio',
+      'Lo-Fi',
+      'Instrumental',
+      'Ringtone',
+      'WhatsApp Status',
+      'Shorts',
+      'Mashup',
+      'Live',
+    ]) {
+      expect(
+        VerifiedTrackMatcher.evaluate(
+          title: 'Kesariya',
+          artist: 'Arijit Singh',
+          durationMs: 268000,
+          candidateTitle: 'Kesariya ($variant) | Arijit Singh',
+          candidateArtist: 'Sony Music India',
+          candidateDurationMs: 268000,
+        ),
+        isNull,
+        reason: 'Expected variant "$variant" to be rejected',
+      );
+    }
+
+    // 4. Unrelated single-word expansions rejected even on label channels
+    expect(
+      VerifiedTrackMatcher.evaluate(
+        title: 'Stay',
+        artist: 'The Kid LAROI',
+        durationMs: 141000,
+        candidateTitle: 'Stay With Me (Official Video)',
+        candidateArtist: 'Universal Music',
+        candidateDurationMs: 172000,
+      ),
+      isNull,
+    );
+  });
+
+  test('AggregatedOnlineMusicProvider runs multi-query fallback and queries all NewPipe services when primary query returns no match', () async {
+    final _QueryCapturingJioSaavn jio = _QueryCapturingJioSaavn();
+    final _FakeYouTubeCatalogGateway ytCatalog = _FakeYouTubeCatalogGateway()
+      ..searchEntries = const <YouTubeCatalogEntry>[];
+    final _FakeNewPipeProvider newPipe = _FakeNewPipeProvider(
+      onSearch: (String query, String service) {
+        if (service == 'ytmusic_videos' && query.contains('official audio')) {
+          return const <OnlineTrackResult>[
+            OnlineTrackResult(
+              providerId: OnlineSourceProviders.newpipe,
+              remoteId: 'np-fallback-vid',
+              title: 'Nuvvunte Chaley (Lyrical) | Kiran Abbavaram',
+              artist: 'Sony Music South',
+              durationMs: 235000, // +20s intro/outro -> Tier 2
+              encryptedMediaUrl: 'https://www.youtube.com/watch?v=npfallback1',
+            ),
+          ];
+        }
+        return const <OnlineTrackResult>[];
+      },
+    );
+
+    final AggregatedOnlineMusicProvider aggregated =
+        AggregatedOnlineMusicProvider(
+          jioSaavnProvider: jio,
+          youTubeProvider: YouTubeOnlineMusicProvider(
+            gateway: ytCatalog,
+            streamResolver: YouTubeStreamResolver(
+              gateway: _StubYouTubeGateway(),
+            ),
+          ),
+          newPipeProvider: newPipe,
+        );
+
+    final List<OnlineTrackResult> alternates = await aggregated
+        .findAlternateSources(
+          const OnlineTrackResult(
+            providerId: OnlineSourceProviders.jiosaavn,
+            remoteId: 'seed-1',
+            title: 'Nuvvunte Chaley',
+            artist: 'Anirudh Ravichander',
+            album: 'Kiran',
+            durationMs: 215000,
+            encryptedMediaUrl: 'enc-seed-1',
+          ),
+        );
+
+    expect(jio.queries.first, 'nuvvunte chaley anirudh ravichander');
+    expect(
+      jio.queries,
+      contains('nuvvunte chaley anirudh ravichander official audio'),
+    );
+    expect(jio.queries, contains('nuvvunte chaley kiran'));
+    expect(jio.queries, contains('nuvvunte chaley'));
+    expect(
+      newPipe.servicesQueried,
+      containsAll(<String>[
+        'ytmusic_songs',
+        'ytmusic_videos',
+        'youtube',
+        'soundcloud',
+        'bandcamp',
+      ]),
+    );
+    expect(alternates.map((t) => t.remoteId), <String>['np-fallback-vid']);
+  });
+}
+
+class _QueryCapturingJioSaavn extends _FakeJioSaavn {
+  final List<String> queries = <String>[];
+
+  @override
+  Future<OnlineSearchPage> searchSongs(
+    String query, {
+    int page = 1,
+    int limit = 30,
+    OnlineSearchSourceFilter sourceFilter = OnlineSearchSourceFilter.all,
+  }) async {
+    queries.add(query);
+    return super.searchSongs(
+      query,
+      page: page,
+      limit: limit,
+      sourceFilter: sourceFilter,
+    );
+  }
+}
+
+class _FakeNewPipeProvider extends NewPipeMusicProvider {
+  _FakeNewPipeProvider({required this.onSearch});
+
+  final List<OnlineTrackResult> Function(String query, String service) onSearch;
+  final Set<String> servicesQueried = <String>{};
+
+  @override
+  Future<List<OnlineTrackResult>> searchService(
+    String query, {
+    String service = 'ytmusic_songs',
+    int limit = 15,
+  }) async {
+    servicesQueried.add(service);
+    return onSearch(query, service);
+  }
+}

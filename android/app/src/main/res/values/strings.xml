@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shortcut_search_short">Search</string>
+    <string name="shortcut_search_long">Search any song</string>
+    <string name="shortcut_liked_short">Liked Songs</string>
+    <string name="shortcut_liked_long">Open Liked Songs</string>
+    <string name="widget_4x1_description">Compact Flute playback bar</string>
+    <string name="widget_4x2_description">Flute artwork &amp; playback card</string>
+    <string name="widget_default_title">Flute</string>
+    <string name="widget_default_artist">Tap to play music</string>
+</resources>
