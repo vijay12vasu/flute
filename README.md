@@ -1,17 +1,11 @@
-# flute
+# Flute (`com.flute.app`)
 
-A new Flutter project.
+High-craft cross-device cloud & online music streaming player built with Flutter.
 
-## Getting Started
+## Highlights (v1.0.0)
+- **Full monochrome rebrand** (`com.flute.app`) with custom adaptive icon and updated notifications/widgets
+- **Locked Google Drive music vault** (`Flute Music`) with automatic cross-device library, favorites, and playlist sync
+- **Multi-source online search & playback** with verified `NewPipe` ↔ `YouTube` ↔ `JioSaavn` failover and fast stream startup
+- **Playback & audio controls** including synced lyrics, hardware equalizer, sleep timer, and background/lock-screen controls
 
-This project is a starting point for a Flutter application.
-
-A few resources to get you started if this is your first Flutter project:
-
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
-
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+See [CHANGELOG.md](CHANGELOG.md) for release history.
