@@ -9,7 +9,7 @@ enum SearchResultTier { officialStudio, secondaryOfficial, derivativeRemix }
 /// across track title, artist, and album while dropping unrelated filler results
 /// so `"No matching songs found"` triggers honestly on junk queries.
 abstract final class StrictQueryRelevanceFilter {
-  static final RegExp _nonAlnum = RegExp(r'[^a-z0-9]+');
+  static final RegExp _nonAlnum = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
   static final RegExp _parenSuffix = RegExp(
     r'\s*[\(\[][^)\]]*(official|lyric|lyrics|audio|video|from|hd|4k|full|remaster)[^)\]]*[\)\]]',
     caseSensitive: false,
@@ -45,7 +45,16 @@ abstract final class StrictQueryRelevanceFilter {
     caseSensitive: false,
   );
   static final RegExp _officialLabelPattern = RegExp(
-    r'\b(vevo|sony\s*music|t[\s\-]?series|think\s*music|zee\s*music|aditya\s*music|sun\s*tv|yrf|yash\s*raj|universal|saregama|tips|warner|atlantic|republic|interscope|columbia|lahari|junglee|eros|divo|speed\s*records|white\s*hill|svf|ishtar|geet\s*mp3|official)\b',
+    r'(?:vevo\b|[-–—]\s*topic\s*$|\btopic\s*$|'
+    r'\b(?:t[\s\-]?series|sony\s*music|think\s*music|saregama|zee\s*music|'
+    r'aditya\s*music|sun\s*tv|yrf|yash\s*raj|universal\s*music|'
+    r'warner\s*music|atlantic\s*records?|republic\s*records?|interscope|'
+    r'columbia\s*records?|rca\s*records?|def\s*jam|virgin\s*records?|'
+    r'capitol\s*records?|lahari\s*music|junglee\s*music|eros\s*now|divo|'
+    r'speed\s*records|white\s*hill|svf|ishtar|geet\s*mp3|'
+    r'tips\s*(?:official|music|industries)?|anand\s*audio|muzik\s*247|'
+    r'satyam\s*audios?|manorama\s*music|times\s*music|shemaroo|hombale|'
+    r'vyrl|coke\s*studio|ultra\s*music|monstercat|spinnin|nocopyrightsounds|ncs)\b)',
     caseSensitive: false,
   );
   static final RegExp _ostBgmPattern = RegExp(
@@ -493,9 +502,7 @@ abstract final class StrictQueryRelevanceFilter {
     if (isOfficialStudioSource(track)) {
       score += 14;
     }
-    if (track.popularityRank != null && track.popularityRank! > 0) {
-      score += (track.popularityRank! / 45000).clamp(1, 28).round();
-    }
+    score += _popularityBoost(track);
     final int? dur = track.durationMs;
     if (dur != null) {
       if (dur >= 105000 && dur <= 450000) {
@@ -538,7 +545,7 @@ abstract final class StrictQueryRelevanceFilter {
       }
 
       final String normTitle = _canonicalTitle(track.title);
-      final Set<String> artistTokens = _artistTokenSet(track.artist);
+      final Set<String> artistTokens = _artistTokenSetFromTrack(track);
       final String tierBucket = _dedupeTierBucket(track);
 
       final _MergedTrackGroup? existing = _findMatchingGroup(
@@ -577,14 +584,14 @@ abstract final class StrictQueryRelevanceFilter {
             preferred: track,
             secondary: existing.track,
           );
-          if (score > existing.baseScore) {
-            existing.baseScore = score;
-          }
         } else {
           existing.track = _mergeMetadata(
             preferred: existing.track,
             secondary: track,
           );
+        }
+        if (score > existing.baseScore) {
+          existing.baseScore = score;
         }
       }
     }
@@ -606,8 +613,13 @@ abstract final class StrictQueryRelevanceFilter {
                 group.track,
                 consensusCount: consensusCount,
               );
+              final bool isLowPlayJio =
+                  group.track.providerId == OnlineSourceProviders.jiosaavn &&
+                  group.track.popularityRank != null &&
+                  group.track.popularityRank! < 200000;
+              final int consensusWeight = isLowPlayJio ? 30 : 140;
               final int consensusBoost = consensusCount >= 2
-                  ? 140 * (consensusCount - 1)
+                  ? consensusWeight * (consensusCount - 1)
                   : 0;
               final String variantSig =
                   '${group.normTitle}::${group.tierBucket}';
@@ -672,8 +684,11 @@ abstract final class StrictQueryRelevanceFilter {
       if (g.tierBucket != tierBucket || g.normTitle != normTitle) {
         continue;
       }
-      if (g.artistTokens.isEmpty || artistTokens.isEmpty) {
+      if (g.artistTokens.isEmpty && artistTokens.isEmpty) {
         return g;
+      }
+      if (g.artistTokens.isEmpty || artistTokens.isEmpty) {
+        continue;
       }
       final bool sharesArtist = g.artistTokens.any(artistTokens.contains);
       if (sharesArtist) {
@@ -683,11 +698,98 @@ abstract final class StrictQueryRelevanceFilter {
     return null;
   }
 
+  static int _popularityBoost(OnlineTrackResult track) {
+    final int? rank = track.popularityRank;
+    if (rank == null || rank <= 0) {
+      return 0;
+    }
+    if (track.providerId == OnlineSourceProviders.jiosaavn) {
+      if (rank >= 100000000) return 160;
+      if (rank >= 25000000) return 120;
+      if (rank >= 5000000) return 80;
+      if (rank >= 1000000) return 50;
+      if (rank >= 200000) return 20;
+      if (rank >= 10000) return -110;
+      // Ultra-low-play homonyms (< 10k plays) sit below mainstream hits.
+      return -150;
+    }
+    // Deezer / catalog rank (0..1,000,000).
+    if (rank >= 750000) return 85;
+    if (rank >= 450000) return 65;
+    if (rank >= 150000) return 40;
+    return 15;
+  }
+
+  static final RegExp _fromOrStudioClause = RegExp(
+    r'\s*[\(\[]\s*(?:from|coke\s*studio|ost|soundtrack)\b[^)\]]*[\)\]]',
+    caseSensitive: false,
+  );
+  static final RegExp _pipeShowPrefix = RegExp(
+    r'^(?:coke\s*studio(?:\s+(?:pakistan|india|bharat|bangla|season\s*\d+))?|'
+    r'season\s*\d+|s\d{1,2}|episode\s*\d+|ep\.?\s*\d+|mtv\s*unplugged|'
+    r'colors\s*show|tiny\s*desk)$',
+    caseSensitive: false,
+  );
+
   static String _canonicalTitle(String rawTitle) {
-    final String stripped = cleanStudioTitle(rawTitle)
+    final String base = cleanStudioTitle(rawTitle)
         .replaceAll(_parenSuffix, ' ')
-        .replaceAll(_featParenSuffix, ' ');
-    return normalize(stripped);
+        .replaceAll(_featParenSuffix, ' ')
+        .replaceAll(_fromOrStudioClause, ' ');
+    final List<String> segments = base
+        .split(RegExp(r'\s*\|\s*|\s+[-–—]\s+|\s*//\s*'))
+        .map(normalize)
+        .where((String s) => s.isNotEmpty)
+        .toList(growable: false);
+    if (segments.length >= 2) {
+      for (int i = 0; i < segments.length; i++) {
+        final String seg = segments[i];
+        if (i < segments.length - 1 &&
+            (_pipeShowPrefix.hasMatch(seg) ||
+                _officialLabelPattern.hasMatch(seg))) {
+          continue;
+        }
+        return seg;
+      }
+    }
+    return normalize(base);
+  }
+
+  static const Set<String> _artistMergeNoiseWords = <String>{
+    'music',
+    'official',
+    'lyrics',
+    'lyric',
+    'video',
+    'audio',
+    'records',
+    'record',
+    'studio',
+    'studios',
+    'channel',
+    'entertainment',
+    'production',
+    'productions',
+    'the',
+    'and',
+    'pakistan',
+    'india',
+  };
+
+  static Set<String> _artistTokenSetFromTrack(OnlineTrackResult track) {
+    final Set<String> tokens = _artistTokenSet(track.artist);
+    final List<String> segments = track.title.split(RegExp(r'\s*\|\s*'));
+    if (segments.length >= 2) {
+      tokens.addAll(
+        normalize(segments.last)
+            .split(' ')
+            .where(
+              (String w) =>
+                  w.length >= 3 && !_artistMergeNoiseWords.contains(w),
+            ),
+      );
+    }
+    return tokens;
   }
 
   static Set<String> _artistTokenSet(String? rawArtist) {
@@ -702,7 +804,9 @@ abstract final class StrictQueryRelevanceFilter {
         );
     return normalize(cleaned)
         .split(' ')
-        .where((String w) => w.length >= 2)
+        .where(
+          (String w) => w.length >= 2 && !_artistMergeNoiseWords.contains(w),
+        )
         .toSet();
   }
 

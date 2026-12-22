@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:youtube_explode_dart/youtube_explode_dart.dart';
 
+import '../../core/network/network_speed_tracker.dart';
+import '../../online_music/shared_http_client.dart';
 import '../stream_link_models.dart';
 import '../stream_link_resolver.dart';
 
@@ -217,6 +219,11 @@ class ExplodeYouTubeClientGateway implements YouTubeClientGateway {
         ytClients: clientProfile.ytClients,
       );
       final List<YouTubeAudioCandidate> audioOnly = manifest.audioOnly
+          .where(
+            (AudioOnlyStreamInfo info) =>
+                info.url.host.trim().isNotEmpty &&
+                (info.url.scheme == 'https' || info.url.scheme == 'http'),
+          )
           .map(
             (AudioOnlyStreamInfo info) => YouTubeAudioCandidate(
               url: info.url,
@@ -234,6 +241,11 @@ class ExplodeYouTubeClientGateway implements YouTubeClientGateway {
           .toList(growable: false);
 
       final List<YouTubeAudioCandidate> muxedFallback = manifest.muxed
+          .where(
+            (MuxedStreamInfo info) =>
+                info.url.host.trim().isNotEmpty &&
+                (info.url.scheme == 'https' || info.url.scheme == 'http'),
+          )
           .map(
             (MuxedStreamInfo info) => YouTubeAudioCandidate(
               url: info.url,
@@ -308,7 +320,11 @@ Future<YouTubeProbeResult> defaultYouTubeStreamProbe(
   Uri rangedUrl,
   Map<String, String> headers,
 ) async {
-  final http.Client client = http.Client();
+  if (rangedUrl.host.trim().isEmpty ||
+      (rangedUrl.scheme != 'https' && rangedUrl.scheme != 'http')) {
+    return const YouTubeProbeResult(statusCode: 400, bytesRead: 0);
+  }
+  final http.Client client = SharedHttpClientPool.instance.acquire();
   try {
     final http.Request request = http.Request('GET', rangedUrl);
     request.headers.addAll(headers);
@@ -333,7 +349,7 @@ Future<YouTubeProbeResult> defaultYouTubeStreamProbe(
       ),
     );
   } finally {
-    client.close();
+    SharedHttpClientPool.instance.release(client);
   }
 }
 
@@ -358,7 +374,7 @@ class YouTubeStreamResolver implements StreamLinkResolver {
     DateTime Function()? nowProvider,
   }) : _gateway = gateway ?? const ExplodeYouTubeClientGateway(),
        _streamProbe = streamProbe ?? defaultYouTubeStreamProbe,
-       _httpClientFactory = httpClientFactory ?? http.Client.new,
+       _customHttpClientFactory = httpClientFactory,
        _qualityProvider = qualityProvider ?? _defaultQuality,
        _nowProvider = nowProvider ?? DateTime.now;
 
@@ -367,8 +383,8 @@ class YouTubeStreamResolver implements StreamLinkResolver {
   static const int _probeMaxByteInclusive = 1023;
   static const int defaultChunkSizeBytes =
       128 * 1024; // 128 KB ultra-fast start.
-  static const Duration manifestFetchTimeout = Duration(milliseconds: 1800);
-  static const Duration initialProbeTimeout = Duration(milliseconds: 1200);
+  static const Duration manifestFetchTimeout = Duration(milliseconds: 2200);
+  static const Duration initialProbeTimeout = Duration(milliseconds: 1400);
   static const Duration failedVideoCacheTtl = Duration(minutes: 15);
   static const int _maxFastClientProfiles = 2;
   static const int _maxFastCandidatesPerVideo = 2;
@@ -376,7 +392,7 @@ class YouTubeStreamResolver implements StreamLinkResolver {
 
   final YouTubeClientGateway _gateway;
   final AudioStreamProbe _streamProbe;
-  final http.Client Function() _httpClientFactory;
+  final http.Client Function()? _customHttpClientFactory;
   final AudioQualityMode Function() _qualityProvider;
   final Duration cacheTtl;
   final DateTime Function() _nowProvider;
@@ -594,14 +610,14 @@ class YouTubeStreamResolver implements StreamLinkResolver {
       }
     }
 
+    final Stopwatch latencyWatch = Stopwatch()..start();
     int? lastProbeStatus;
     Object? lastClientError;
     bool sawPlayableCandidates = false;
     bool allClientsUnavailable = true;
-    int probesUsed = 0;
 
     for (final YouTubeClientProfile profile
-        in YouTubeClientProfile.fallbackOrder.take(_maxFastClientProfiles)) {
+        in YouTubeClientProfile.fallbackOrder) {
       List<YouTubeAudioCandidate> candidates;
       try {
         candidates = await _gateway
@@ -623,16 +639,28 @@ class YouTubeStreamResolver implements StreamLinkResolver {
         continue;
       }
 
+      final List<YouTubeAudioCandidate> validCandidates = candidates
+          .where(
+            (YouTubeAudioCandidate c) =>
+                c.url.host.trim().isNotEmpty &&
+                (c.url.scheme == 'https' || c.url.scheme == 'http'),
+          )
+          .toList(growable: false);
+      if (validCandidates.isEmpty) {
+        continue;
+      }
+
       sawPlayableCandidates = true;
       allClientsUnavailable = false;
       final List<YouTubeAudioCandidate> sorted = sortCandidatesForQuality(
-        candidates,
+        validCandidates,
         effectiveQuality,
       );
 
+      int probesUsedForProfile = 0;
       for (final YouTubeAudioCandidate candidate in sorted) {
-        if (probesUsed >= _maxFastCandidatesPerVideo) break;
-        probesUsed++;
+        if (probesUsedForProfile >= _maxFastCandidatesPerVideo) break;
+        probesUsedForProfile++;
         final Map<String, String> headers = <String, String>{
           'User-Agent': candidate.clientProfile.userAgent,
         };
@@ -649,6 +677,8 @@ class YouTubeStreamResolver implements StreamLinkResolver {
           ).timeout(initialProbeTimeout);
           lastProbeStatus = probe.statusCode;
           if (probe.isPlayable) {
+            latencyWatch.stop();
+            NetworkSpeedTracker.instance.recordLatency(latencyWatch.elapsed);
             final int? totalLength =
                 _extractTotalLength(
                   declaredLength: candidate.contentLength,
@@ -848,7 +878,9 @@ class YouTubeStreamResolver implements StreamLinkResolver {
       return;
     }
 
-    final http.Client client = _httpClientFactory();
+    final http.Client client = SharedHttpClientPool.instance.acquire(
+      customFactory: _customHttpClientFactory,
+    );
     try {
       int cursor = startInclusive;
       while (cursor < endExclusive) {
@@ -909,7 +941,10 @@ class YouTubeStreamResolver implements StreamLinkResolver {
         cursor += receivedThisChunk;
       }
     } finally {
-      client.close();
+      SharedHttpClientPool.instance.release(
+        client,
+        customFactory: _customHttpClientFactory,
+      );
     }
   }
 

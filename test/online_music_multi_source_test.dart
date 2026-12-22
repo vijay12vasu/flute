@@ -750,6 +750,161 @@ void main() {
     );
     expect(alternates.map((t) => t.remoteId), <String>['np-fallback-vid']);
   });
+
+  test('StrictQueryRelevanceFilter ranks high-play JioSaavn & consensus hits above obscure homonyms (Husn, Jhol, Pasoori)', () {
+    final List<OnlineTrackResult> husnRanked =
+        StrictQueryRelevanceFilter.filterMergeAndRank(
+          'Husn',
+          const <OnlineTrackResult>[
+            OnlineTrackResult(
+              providerId: OnlineSourceProviders.jiosaavn,
+              remoteId: 'js-surjit',
+              title: 'Husn',
+              artist: 'Surjit Khan',
+              popularityRank: 45000,
+              encryptedMediaUrl: 'enc-surjit',
+            ),
+            OnlineTrackResult(
+              providerId: OnlineSourceProviders.jiosaavn,
+              remoteId: 'js-anuv',
+              title: 'Husn',
+              artist: 'Anuv Jain',
+              popularityRank: 240000000,
+              encryptedMediaUrl: 'enc-anuv',
+            ),
+          ],
+        );
+    expect(husnRanked.first.artist, 'Anuv Jain');
+
+    final List<OnlineTrackResult> jholRanked =
+        StrictQueryRelevanceFilter.filterMergeAndRank(
+          'Jhol',
+          const <OnlineTrackResult>[
+            OnlineTrackResult(
+              providerId: OnlineSourceProviders.jiosaavn,
+              remoteId: 'js-revel',
+              title: 'Jhol',
+              artist: 'Revel',
+              popularityRank: 12000,
+              encryptedMediaUrl: 'enc-revel',
+            ),
+            OnlineTrackResult(
+              providerId: OnlineSourceProviders.ytMusic,
+              remoteId: 'ytm-maanu',
+              title: 'Jhol',
+              artist: 'Maanu, Annural Khalid',
+              encryptedMediaUrl: 'https://www.youtube.com/watch?v=jholMaanu11',
+            ),
+            OnlineTrackResult(
+              providerId: OnlineSourceProviders.deezer,
+              remoteId: 'dz-maanu',
+              title: 'Jhol',
+              artist: 'Maanu, Annural Khalid',
+              popularityRank: 820000,
+              encryptedMediaUrl: 'deezer::Jhol::Maanu::265000::1',
+            ),
+          ],
+        );
+    expect(jholRanked.first.artist, 'Maanu, Annural Khalid');
+  });
+
+  test('VerifiedTrackMatcher Tier 2 rejects mismatched artist even on official label channels, rejects extra variants, and extracts Coke Studio primaryTitle', () {
+    // Conflicting artist on T-Series (without matching album) is rejected.
+    expect(
+      VerifiedTrackMatcher.evaluate(
+        title: 'Jhol',
+        artist: 'Maanu, Annural Khalid',
+        durationMs: 265000,
+        candidateTitle: 'Jhol',
+        candidateArtist: 'T-Series',
+        candidateDurationMs: 265000,
+      ),
+      isNull,
+    );
+
+    // Standalone "OFFICIAL" uploader does not grant official-label trust.
+    expect(
+      VerifiedTrackMatcher.isOfficialOrLabelChannel('Mankuz Music OFFICIAL'),
+      isFalse,
+    );
+    expect(
+      VerifiedTrackMatcher.isOfficialOrLabelChannel('Coke Studio'),
+      isTrue,
+    );
+
+    // Extended variant guard rejects Sped Up / Nightcore / Unplugged / Piano Version.
+    for (final String variant in const <String>[
+      'Sped Up',
+      'Nightcore',
+      'Unplugged',
+      'Piano Version',
+    ]) {
+      expect(
+        VerifiedTrackMatcher.evaluate(
+          title: 'Pasoori',
+          artist: 'Ali Sethi',
+          durationMs: 224000,
+          candidateTitle: 'Pasoori ($variant)',
+          candidateArtist: 'Ali Sethi',
+          candidateDurationMs: 224000,
+        ),
+        isNull,
+        reason: 'Expected $variant to be rejected',
+      );
+    }
+
+    // Coke Studio pipe-delimited title resolves primaryTitle to the song name.
+    expect(
+      VerifiedTrackMatcher.primaryTitle(
+        'Coke Studio | Season 14 | Pasoori | Ali Sethi x Shae Gill',
+      ),
+      'pasoori',
+    );
+  });
+
+  test('AggregatedOnlineMusicProvider cross-falls back youtube -> newpipe and bridges catalog-only deezer/itunes items', () async {
+    final _FakeJioSaavn jio = _FakeJioSaavn();
+    final _FakeYouTubeCatalogGateway ytCatalog = _FakeYouTubeCatalogGateway();
+    final _StubFailYouTubeResolver failingYtResolver =
+        _StubFailYouTubeResolver();
+    final _RescuingNewPipeProvider rescuingNewPipe = _RescuingNewPipeProvider();
+
+    final AggregatedOnlineMusicProvider aggregated =
+        AggregatedOnlineMusicProvider(
+          jioSaavnProvider: jio,
+          youTubeProvider: YouTubeOnlineMusicProvider(
+            gateway: ytCatalog,
+            streamResolver: failingYtResolver,
+          ),
+          newPipeProvider: rescuingNewPipe,
+        );
+
+    // 1. ytmusic/youtube failure automatically falls back to NewPipe on same watch URL.
+    final ResolvedAudioStream rescued = await aggregated.resolvePlayableStream(
+      'https://www.youtube.com/watch?v=jhol1234567',
+      AudioQualityMode.balanced,
+      sourceProvider: OnlineSourceProviders.ytMusic,
+    );
+    expect(rescued.streamUri.toString(), 'https://np.example/audio.m4a');
+
+    // 2. Catalog-only deezer item transparently bridges to a verified playable source.
+    rescuingNewPipe.searchHits = const <OnlineTrackResult>[
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.newpipe,
+        remoteId: 'np-pasoori',
+        title: 'Pasoori',
+        artist: 'Ali Sethi, Shae Gill',
+        durationMs: 224000,
+        encryptedMediaUrl: 'https://www.youtube.com/watch?v=pasoori1234',
+      ),
+    ];
+    final ResolvedAudioStream bridged = await aggregated.resolvePlayableStream(
+      'deezer::Pasoori::Ali Sethi::224000::99',
+      AudioQualityMode.balanced,
+      sourceProvider: OnlineSourceProviders.deezer,
+    );
+    expect(bridged.streamUri.toString(), 'https://np.example/audio.m4a');
+  });
 }
 
 class _QueryCapturingJioSaavn extends _FakeJioSaavn {
@@ -786,5 +941,44 @@ class _FakeNewPipeProvider extends NewPipeMusicProvider {
   }) async {
     servicesQueried.add(service);
     return onSearch(query, service);
+  }
+}
+
+class _StubFailYouTubeResolver extends YouTubeStreamResolver {
+  @override
+  Future<ResolvedAudioStream> resolveAudioStream(
+    String sourceUrl, {
+    AudioQualityMode? quality,
+    bool forceRefresh = false,
+  }) async {
+    throw const StreamLinkException(
+      'YouTube resolver failed',
+      code: 'youtube_stream_error',
+    );
+  }
+}
+
+class _RescuingNewPipeProvider extends NewPipeMusicProvider {
+  List<OnlineTrackResult> searchHits = const <OnlineTrackResult>[];
+
+  @override
+  Future<List<OnlineTrackResult>> searchService(
+    String query, {
+    String service = 'ytmusic_songs',
+    int limit = 15,
+  }) async => searchHits;
+
+  @override
+  Future<ResolvedAudioStream> resolvePlayableStream(
+    String streamToken,
+    AudioQualityMode quality, {
+    String? sourceProvider,
+    int retryStep = 0,
+    bool forceRefresh = false,
+  }) async {
+    return ResolvedAudioStream(
+      streamUri: Uri.parse('https://np.example/audio.m4a'),
+      contentType: 'audio/mp4',
+    );
   }
 }

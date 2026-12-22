@@ -118,9 +118,11 @@ class ExplodeYouTubeCatalogGateway implements YouTubeCatalogGateway {
           .get(playlistId)
           .timeout(const Duration(seconds: 12));
       final List<YouTubeCatalogEntry> entries = <YouTubeCatalogEntry>[];
-      await for (final Video video in yt.playlists.getVideos(playlistId)) {
-        entries.add(_mapVideo(video));
-      }
+      await (() async {
+        await for (final Video video in yt.playlists.getVideos(playlistId)) {
+          entries.add(_mapVideo(video));
+        }
+      })().timeout(const Duration(seconds: 25));
       return (
         title: playlist.title.trim().isNotEmpty
             ? playlist.title.trim()

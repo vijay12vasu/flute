@@ -77,8 +77,14 @@ abstract final class VerifiedTrackMatcher {
     r'speed\s*records|white\s*hill|svf|ishtar|geet\s*mp3|'
     r'tips\s*(?:official|music|industries)?|anand\s*audio|muzik\s*247|'
     r'satyam\s*audios?|manorama\s*music|times\s*music|shemaroo|hombale|'
-    r'vyrl|coke\s*studio|ultra\s*music|monstercat|spinnin|nocopyrightsounds|ncs|'
-    r'official)\b)',
+    r'vyrl|coke\s*studio|ultra\s*music|monstercat|spinnin|nocopyrightsounds|ncs)\b)',
+    caseSensitive: false,
+  );
+
+  static final RegExp _leadingPrefixSegment = RegExp(
+    r'^(?:coke\s*studio(?:\s+(?:pakistan|india|bharat|bangla|season\s*\d+))?|'
+    r'season\s*\d+|s\d{1,2}|episode\s*\d+|ep\.?\s*\d+|mtv\s*unplugged|'
+    r'colors\s*show|tiny\s*desk)$',
     caseSensitive: false,
   );
 
@@ -89,6 +95,7 @@ abstract final class VerifiedTrackMatcher {
     'reverb',
     'karaoke',
     '8d',
+    '16d',
     'lofi',
     'instrumental',
     'ringtone',
@@ -96,14 +103,21 @@ abstract final class VerifiedTrackMatcher {
     'shorts',
     'mashup',
     'live',
-  };
-
-  static const Set<String> _preserveBracketTerms = <String>{
-    ..._versions,
+    'sped',
+    'nightcore',
     'unplugged',
     'acoustic',
     'reprise',
+    'bootleg',
+    'tribute',
+    'extended',
+    'piano',
+    'guitar',
+    'flute',
+    'violin',
   };
+
+  static const Set<String> _preserveBracketTerms = _versions;
 
   static const Set<String> _segmentNoiseOnly = <String>{
     'official',
@@ -210,10 +224,22 @@ abstract final class VerifiedTrackMatcher {
   }
 
   /// Extracts the primary song title segment across pipe/dash separators
-  /// (`"Song | Movie | Artist"` -> `"song"`).
+  /// (`"Song | Movie | Artist"` -> `"song"`), skipping leading show/season
+  /// prefixes (`"Coke Studio | Season 14 | Pasoori | Ali Sethi"` -> `"pasoori"`).
   static String primaryTitle(String value) {
     final List<String> segments = titleSegments(value);
-    if (segments.isNotEmpty) return segments.first;
+    if (segments.isNotEmpty) {
+      for (int i = 0; i < segments.length; i++) {
+        final String seg = segments[i];
+        if (i < segments.length - 1 &&
+            (_leadingPrefixSegment.hasMatch(seg) ||
+                isOfficialOrLabelChannel(seg))) {
+          continue;
+        }
+        return seg;
+      }
+      return segments.first;
+    }
     return normalizeTitle(value);
   }
 
@@ -386,12 +412,13 @@ abstract final class VerifiedTrackMatcher {
     final bool hasRequestedArtist = origCredits.isNotEmpty;
     final bool albumVerified =
         origAlbumNorm.isNotEmpty &&
+        origAlbumNorm != origPrimary &&
         _containsAllTokens(
           <String>{..._tokenize(candWhole), ..._tokenize(candAlbumNorm)},
           _tokenize(origAlbumNorm),
         );
     final bool tier2Authorized = hasRequestedArtist
-        ? (broadArtistMatch || isOfficialChannel)
+        ? (broadArtistMatch || (isOfficialChannel && albumVerified))
         : (isOfficialChannel || albumVerified);
     if (!tier2Authorized) {
       return null;

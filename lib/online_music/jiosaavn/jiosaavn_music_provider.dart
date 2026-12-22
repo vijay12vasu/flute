@@ -412,7 +412,7 @@ class JioSaavnMusicProvider implements OnlineMusicProvider {
 
       final http.Response response = await client
           .get(albumSearchUri, headers: _requestHeaders)
-          .timeout(const Duration(seconds: 8));
+          .timeout(const Duration(milliseconds: 2500));
       if (response.statusCode != 200) {
         return const <OnlineTrackResult>[];
       }
@@ -490,7 +490,7 @@ class JioSaavnMusicProvider implements OnlineMusicProvider {
 
       final http.Response response = await client
           .get(detailUri, headers: _requestHeaders)
-          .timeout(const Duration(seconds: 8));
+          .timeout(const Duration(milliseconds: 2500));
       if (response.statusCode != 200) {
         return const <OnlineTrackResult>[];
       }
@@ -593,24 +593,34 @@ class JioSaavnMusicProvider implements OnlineMusicProvider {
     AudioQualityMode quality, {
     String? sourceProvider,
   }) async {
+    final Stopwatch latencyWatch = Stopwatch()..start();
     final List<Uri> candidates = await resolveAudioCandidates(
       encryptedMediaUrl,
       quality,
       sourceProvider: sourceProvider,
     );
-    if (candidates.length <= 1 || _urlReachableCheck == null) {
+    if (candidates.length <= 1 ||
+        _urlReachableCheck == null ||
+        (quality == AudioQualityMode.balanced &&
+            _urlReachableCheck == defaultUrlReachableCheck)) {
+      latencyWatch.stop();
+      NetworkSpeedTracker.instance.recordLatency(latencyWatch.elapsed);
       return candidates.first;
     }
 
     for (final Uri candidate in candidates) {
       try {
         if (await _urlReachableCheck(candidate)) {
+          latencyWatch.stop();
+          NetworkSpeedTracker.instance.recordLatency(latencyWatch.elapsed);
           return candidate;
         }
       } catch (_) {
         // Fall through to lower bitrate candidate.
       }
     }
+    latencyWatch.stop();
+    NetworkSpeedTracker.instance.recordLatency(latencyWatch.elapsed);
     return candidates.last;
   }
 
@@ -708,7 +718,7 @@ class JioSaavnMusicProvider implements OnlineMusicProvider {
   /// Lightweight `HEAD` probe returning `false` only when the CDN explicitly
   /// reports 403/404 so missing `_48.mp4` or `_320.mp4` bitrates fall back cleanly.
   static Future<bool> defaultUrlReachableCheck(Uri candidateUri) async {
-    final http.Client client = http.Client();
+    final http.Client client = SharedHttpClientPool.instance.acquire();
     try {
       final http.Request req = http.Request('HEAD', candidateUri);
       final http.StreamedResponse res = await client
@@ -719,7 +729,7 @@ class JioSaavnMusicProvider implements OnlineMusicProvider {
     } catch (_) {
       return true;
     } finally {
-      client.close();
+      SharedHttpClientPool.instance.release(client);
     }
   }
 
@@ -798,6 +808,12 @@ class JioSaavnMusicProvider implements OnlineMusicProvider {
                 (item['language'] as String?) ??
                 '')
             .trim();
+    final int? playCount = _parseInt(
+      item['play_count'] ??
+          moreInfo?['play_count'] ??
+          item['playCount'] ??
+          moreInfo?['playCount'],
+    );
 
     return OnlineTrackResult(
       providerId: providerId,
@@ -809,6 +825,7 @@ class JioSaavnMusicProvider implements OnlineMusicProvider {
       artist: cleanArtist,
       album: cleanAlbum.isEmpty ? null : cleanAlbum,
       artworkUrl: artworkUrl,
+      popularityRank: playCount,
       language: rawLanguage.isEmpty ? null : rawLanguage.toLowerCase(),
     );
   }
@@ -979,7 +996,7 @@ class JioSaavnMusicProvider implements OnlineMusicProvider {
   int? _parseInt(Object? raw) {
     return switch (raw) {
       final num n => n.toInt(),
-      final String s => int.tryParse(s.trim()),
+      final String s => int.tryParse(s.replaceAll(RegExp(r'[,\s]'), '').trim()),
       _ => null,
     };
   }

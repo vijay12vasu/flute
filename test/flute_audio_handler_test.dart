@@ -231,6 +231,9 @@ class _FakeStreamResolver
       <String, PlayableTrack?>{};
   final Map<String, Future<CloudStreamSource> Function()> customTrackStreams =
       <String, Future<CloudStreamSource> Function()>{};
+  final Map<String, Future<CloudStreamSource> Function(int step)>
+  customTrackStreamsWithStep =
+      <String, Future<CloudStreamSource> Function(int step)>{};
   List<PlayableTrack> verifiedFallbacks = <PlayableTrack>[];
   final List<String> fallbackSearches = <String>[];
   final List<String> resolvedTrackSources = <String>[];
@@ -281,6 +284,9 @@ class _FakeStreamResolver
       retryStep: retryStep,
     ));
     resolvedTrackSources.add(track.remoteFileId);
+    final Future<CloudStreamSource> Function(int step)? customWithStep =
+        customTrackStreamsWithStep[track.remoteFileId];
+    if (customWithStep != null) return customWithStep(retryStep);
     final Future<CloudStreamSource> Function()? custom =
         customTrackStreams[track.remoteFileId];
     if (custom != null) return custom();
@@ -413,7 +419,7 @@ void main() {
   );
 
   test(
-    'a failed user-selected song never advances to the next queue item',
+    'a failed single user-selected song halts without advancing, while multi-track playlists auto-skip dead songs',
     () async {
       final PlayableTrack selected = _onlineTrack(9002);
       final PlayableTrack next = _onlineTrack(9003);
@@ -422,7 +428,7 @@ void main() {
       );
 
       await handler.playTracks(
-        <PlayableTrack>[selected, next],
+        <PlayableTrack>[selected],
         queueContextId: 'search',
         isUserSelectedTrack: true,
       );
@@ -442,6 +448,36 @@ void main() {
           (String id) => id.startsWith(selected.remoteFileId),
         ),
         isTrue,
+      );
+
+      // Multi-track playlist (`queue.length > 1`) skips dead song and plays next.
+      player.persistentLoadError = null;
+      player.loadErrorsByPath['/${selected.remoteFileId}'] =
+          const AudioPlayerError(message: 'Source error');
+      resolver.customTrackStreams[selected.remoteFileId] = () async =>
+          CloudStreamSource(
+            streamUri: Uri.https('example.test', '/${selected.remoteFileId}'),
+          );
+      resolver.customTrackStreams[next.remoteFileId] = () async =>
+          CloudStreamSource(
+            streamUri: Uri.https('example.test', '/${next.remoteFileId}'),
+          );
+
+      await handler.playTracks(
+        <PlayableTrack>[selected, next],
+        queueContextId: 'playlist:42',
+        isUserSelectedTrack: true,
+        seedRelatedRadio: false,
+      );
+
+      expect(
+        handler.currentSnapshot.currentTrack?.remoteFileId,
+        next.remoteFileId,
+      );
+      expect(handler.currentSnapshot.isPlaying, isTrue);
+      expect(
+        handler.currentSnapshot.noticeMessage,
+        'Skipped unavailable song',
       );
     },
   );
@@ -1799,6 +1835,85 @@ void main() {
       final MediaItem tag = player.loadCalls.last.tag! as MediaItem;
       expect(tag.title, primary.title);
       expect(tag.artist, primary.artist);
+    },
+  );
+
+  test(
+    'stall timeout steps down bitrate (retryStep 1 & 2) before failover',
+    () async {
+      final PlayableTrack track = _matchTrack(
+        source: 'stall-jio',
+        provider: 'jiosaavn',
+      );
+      final List<int> seenSteps = <int>[];
+      resolver.customTrackStreamsWithStep[track.remoteFileId] =
+          (int step) async {
+            seenSteps.add(step);
+            return CloudStreamSource(
+              streamUri: Uri.https('example.test', '/step-$step'),
+            );
+          };
+      player.loadErrorsByPath['/step-0'] = const AudioPlayerError(
+        message: 'Audio buffering timed out',
+      );
+      player.loadErrorsByPath['/step-1'] = const AudioPlayerError(
+        message: 'Audio buffering timed out',
+      );
+
+      await handler.playTracks(<PlayableTrack>[track], seedRelatedRadio: false);
+
+      expect(seenSteps, <int>[0, 1, 2]);
+      expect(player.loadCalls.last.uri.path, '/step-2');
+      expect(handler.currentSnapshot.isPlaying, isTrue);
+    },
+  );
+
+  test(
+    'same-URL newpipe candidate rescues failing ytmusic track in verified failover',
+    () async {
+      const String sharedWatchUrl = 'https://www.youtube.com/watch?v=jhol1234567';
+      const PlayableTrack ytMusicSeed = PlayableTrack(
+        trackId: 777,
+        cloudType: CloudProviderType.googleDrive,
+        remoteFileId: 'online:ytmusic:jhol1234567',
+        title: 'Jhol',
+        artist: 'Maanu, Annural Khalid',
+        durationMs: 265000,
+        sourceType: TrackSourceTypes.online,
+        sourceProvider: 'ytmusic',
+        sourceUrl: sharedWatchUrl,
+      );
+      const PlayableTrack newPipeRescue = PlayableTrack(
+        trackId: 777,
+        cloudType: CloudProviderType.googleDrive,
+        remoteFileId: 'online:newpipe:jhol_np',
+        title: 'Jhol',
+        artist: 'Maanu, Annural Khalid',
+        durationMs: 265000,
+        sourceType: TrackSourceTypes.online,
+        sourceProvider: 'newpipe',
+        sourceUrl: sharedWatchUrl,
+      );
+
+      resolver.customTrackStreams[ytMusicSeed.remoteFileId] = () async =>
+          throw const OnlineMusicException(
+            'Explode failed',
+            code: 'youtube_stream_error',
+          );
+      resolver.customTrackStreams[newPipeRescue.remoteFileId] = () async =>
+          CloudStreamSource(
+            streamUri: Uri.https('example.test', '/newpipe-jhol'),
+          );
+      player.durationsByPath['/newpipe-jhol'] = const Duration(seconds: 265);
+      resolver.verifiedFallbacks = <PlayableTrack>[newPipeRescue];
+
+      await handler.playTracks(
+        <PlayableTrack>[ytMusicSeed],
+        seedRelatedRadio: false,
+      );
+
+      expect(player.loadCalls.last.uri.path, '/newpipe-jhol');
+      expect(handler.currentSnapshot.isPlaying, isTrue);
     },
   );
 }

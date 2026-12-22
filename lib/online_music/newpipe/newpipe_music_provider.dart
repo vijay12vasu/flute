@@ -70,7 +70,7 @@ class NewPipeMusicProvider implements OnlineMusicProvider {
             'service': service,
             'limit': limit,
           })
-          .timeout(const Duration(milliseconds: 1800));
+          .timeout(const Duration(milliseconds: 3500));
       if (rawList == null || rawList.isEmpty) {
         return const <OnlineTrackResult>[];
       }
@@ -211,7 +211,7 @@ class NewPipeMusicProvider implements OnlineMusicProvider {
               'preferUltraLowBitrate': preferUltraLow,
             },
           )
-          .timeout(const Duration(milliseconds: 1900));
+          .timeout(const Duration(milliseconds: 3500));
       latencyWatch.stop();
       NetworkSpeedTracker.instance.recordLatency(latencyWatch.elapsed);
       final String? directUrl = (raw?['url'] as String?)?.trim();

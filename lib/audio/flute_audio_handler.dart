@@ -1466,6 +1466,12 @@ class FluteAudioHandler extends BaseAudioHandler
     return true;
   }
 
+  static bool _isExplodeYouTubeProvider(String providerId) {
+    final String norm = providerId.trim().toLowerCase();
+    return norm == OnlineSourceProviders.youtube ||
+        norm == OnlineSourceProviders.ytMusic;
+  }
+
   static int _providerSpeedRank(String providerId) {
     return switch (providerId.trim().toLowerCase()) {
       OnlineSourceProviders.directUrl => 0,
@@ -1525,10 +1531,15 @@ class FluteAudioHandler extends BaseAudioHandler
               ({PlayableTrack track, TrackMatchEvaluation eval})
             >{};
         for (final PlayableTrack candidate in found) {
+          final String candidateProvider = candidate.effectiveSourceProvider;
+          final bool sameEngine =
+              candidateProvider == primaryProvider ||
+              (_isExplodeYouTubeProvider(candidateProvider) &&
+                  _isExplodeYouTubeProvider(primaryProvider));
           if (candidate.trackId != track.trackId ||
               candidate.sourceType != TrackSourceTypes.online ||
               (candidate.sourceUrl?.trim().isEmpty ?? true) ||
-              candidate.sourceUrl == track.sourceUrl ||
+              (sameEngine && candidate.sourceUrl == track.sourceUrl) ||
               candidate.remoteFileId == track.remoteFileId) {
             continue;
           }
@@ -1734,6 +1745,15 @@ class FluteAudioHandler extends BaseAudioHandler
     }
   }
 
+  static bool _supportsBitrateStepDown(PlayableTrack track) {
+    if (track.sourceType != TrackSourceTypes.online) return false;
+    final String provider = track.effectiveSourceProvider;
+    return provider == OnlineSourceProviders.jiosaavn ||
+        provider == OnlineSourceProviders.youtube ||
+        provider == OnlineSourceProviders.ytMusic ||
+        provider == OnlineSourceProviders.newpipe;
+  }
+
   Future<bool> _retryFailedStream(
     PlayableTrack track,
     AudioPlayerError error, {
@@ -1747,10 +1767,32 @@ class FluteAudioHandler extends BaseAudioHandler
     }
     _evictStream(track);
     final PlaybackFailureKind kind = error.failureKind;
+    final bool isStallTimeout = error.message.toLowerCase().contains(
+      'buffering timed out',
+    );
     debugPrint(
       'Playback failed for track ${track.trackId}: ${kind.name} '
-      '(status ${error.httpStatus ?? 'unknown'}, cached $fromCache).',
+      '(status ${error.httpStatus ?? 'unknown'}, cached $fromCache, stall $isStallTimeout).',
     );
+    if (isStallTimeout &&
+        _supportsBitrateStepDown(track) &&
+        _onlineStepRetryCount < 2) {
+      final int nextStep = ++_onlineStepRetryCount;
+      if (nextStep >= 2) {
+        _streamRefreshAttempted = true;
+      }
+      debugPrint(
+        'Stall recovery stepping down bitrate (step $nextStep) for track ${track.trackId}.',
+      );
+      await _loadAndPlayCurrentTrack(
+        initialPosition: _lastKnownPosition,
+        forceFreshSource: true,
+        autoPlay: autoPlay,
+        isAuthRetry: true,
+        onlineRetryStep: nextStep,
+      );
+      return true;
+    }
     final bool explicitUnavailable =
         kind == PlaybackFailureKind.unavailable &&
         error.httpStatus != 404 &&
@@ -1764,16 +1806,15 @@ class FluteAudioHandler extends BaseAudioHandler
       return false;
     }
     _streamRefreshAttempted = true;
-    final int retryStep =
+    final bool shouldStepDown =
         !fromCache &&
-            track.sourceType == TrackSourceTypes.online &&
-            track.effectiveSourceProvider == OnlineSourceProviders.jiosaavn &&
-            error.isSourceError &&
-            !error.isAuthError
-        ? 1
-        : 0;
+        _supportsBitrateStepDown(track) &&
+        (error.isSourceError ||
+            error.httpStatus == 403 ||
+            error.httpStatus == 404);
+    final int retryStep = shouldStepDown ? 1 : 0;
     _onlineStepRetryCount = retryStep;
-    debugPrint('Resolving track ${track.trackId} again.');
+    debugPrint('Resolving track ${track.trackId} again (step $retryStep).');
     await _loadAndPlayCurrentTrack(
       initialPosition: _lastKnownPosition,
       forceFreshSource: true,
@@ -2060,9 +2101,9 @@ class FluteAudioHandler extends BaseAudioHandler
   }
 
   bool _shouldSkipUnavailableOnlineTrack(PlayableTrack? track) {
-    // Preserve legacy queue recovery only when playback was not explicitly
-    // requested for this exact item. A user selection never auto-advances.
-    return !_isUserSelectedTrack &&
+    // Only halt on single-track user selection (`queue.length <= 1`);
+    // playlists and albums auto-skip dead tracks cleanly.
+    return !(_isUserSelectedTrack && _queueManager.length <= 1) &&
         track != null &&
         track.sourceType == TrackSourceTypes.online &&
         (_hasOtherPlayableTrack(track) || _failedKeysInSkipChain.isNotEmpty);
@@ -2234,7 +2275,7 @@ class FluteAudioHandler extends BaseAudioHandler
 
   Future<void> _handleMissingTrack(PlayableTrack track) async {
     debugPrint('Track ${track.trackId} is unavailable.');
-    if (_isUserSelectedTrack) {
+    if (_isUserSelectedTrack && _queueManager.length <= 1) {
       await _emitTerminalPlaybackError(
         track.isStreamLink ? _unavailableMessage : 'This file is unavailable in your library. Check it and try again.',
         generation: _loadGeneration,
@@ -2405,6 +2446,12 @@ class FluteAudioHandler extends BaseAudioHandler
         break;
       }
       if (candidate.sourceType != TrackSourceTypes.online) {
+        continue;
+      }
+      final String provider = candidate.effectiveSourceProvider;
+      if (provider == OnlineSourceProviders.deezer ||
+          provider == OnlineSourceProviders.itunes ||
+          provider == OnlineSourceProviders.musicBrainz) {
         continue;
       }
       final String key = _trackKey(candidate);

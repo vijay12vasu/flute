@@ -376,6 +376,12 @@ class OnlineSearchController extends Notifier<OnlineSearchState> {
           ref.read(authSessionProvider).value?.cloudType ??
           CloudProviderType.localDevice;
       final List<PlayableTrack> candidates = items
+          .where(
+            (OnlineTrackResult item) =>
+                item.providerId != OnlineSourceProviders.deezer &&
+                item.providerId != OnlineSourceProviders.itunes &&
+                item.providerId != OnlineSourceProviders.musicBrainz,
+          )
           .take(4)
           .map(
             (OnlineTrackResult item) =>

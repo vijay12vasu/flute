@@ -105,10 +105,10 @@ class AggregatedOnlineMusicProvider
 
   Duration get _searchAttemptTimeout {
     final int requestedMs = providerTimeout.inMilliseconds;
-    final int halfDeadlineMs = requestedMs <= 1
+    final int attemptMs = requestedMs <= 1
         ? requestedMs
-        : requestedMs ~/ 2;
-    return Duration(milliseconds: halfDeadlineMs.clamp(1, 1800));
+        : ((requestedMs * 7) ~/ 10);
+    return Duration(milliseconds: attemptMs.clamp(1, 2800));
   }
 
   Future<T> _withCancelableTimeout<T>(Future<T> future, [Duration? timeout]) {
@@ -657,23 +657,51 @@ class AggregatedOnlineMusicProvider
       sourceUrl: streamToken,
     );
     if (resolvedProvider == OnlineSourceProviders.newpipe && _newPipe != null) {
-      return _newPipe.resolvePlayableStream(
-        streamToken,
-        quality,
-        sourceProvider: resolvedProvider,
-        retryStep: retryStep,
-        forceRefresh: forceRefresh,
-      );
+      try {
+        return await _newPipe.resolvePlayableStream(
+          streamToken,
+          quality,
+          sourceProvider: resolvedProvider,
+          retryStep: retryStep,
+          forceRefresh: forceRefresh,
+        );
+      } catch (error) {
+        if (_isYouTubeTarget(streamToken)) {
+          return _youTube.resolvePlayableStream(
+            streamToken,
+            quality,
+            sourceProvider: OnlineSourceProviders.youtube,
+            retryStep: retryStep,
+            forceRefresh: forceRefresh,
+          );
+        }
+        rethrow;
+      }
     }
     if (resolvedProvider == OnlineSourceProviders.youtube ||
         resolvedProvider == OnlineSourceProviders.ytMusic) {
-      return _youTube.resolvePlayableStream(
-        streamToken,
-        quality,
-        sourceProvider: OnlineSourceProviders.youtube,
-        retryStep: retryStep,
-        forceRefresh: forceRefresh,
-      );
+      try {
+        return await _youTube.resolvePlayableStream(
+          streamToken,
+          quality,
+          sourceProvider: OnlineSourceProviders.youtube,
+          retryStep: retryStep,
+          forceRefresh: forceRefresh,
+        );
+      } catch (error) {
+        if (_newPipe != null) {
+          try {
+            return await _newPipe.resolvePlayableStream(
+              streamToken,
+              quality,
+              sourceProvider: OnlineSourceProviders.newpipe,
+              retryStep: retryStep,
+              forceRefresh: forceRefresh,
+            );
+          } catch (_) {}
+        }
+        rethrow;
+      }
     }
     if (resolvedProvider == OnlineSourceProviders.audius && _audius != null) {
       return _audius.resolvePlayableStream(
@@ -687,9 +715,15 @@ class AggregatedOnlineMusicProvider
     if (resolvedProvider == OnlineSourceProviders.itunes ||
         resolvedProvider == OnlineSourceProviders.deezer ||
         resolvedProvider == OnlineSourceProviders.musicBrainz) {
-      throw const OnlineMusicException(
-        'This catalog entry has no direct audio. Select a playable result in Search.',
-        code: 'catalog_requires_selection',
+      final OnlineTrackResult bridged = await _resolveCatalogBridgeTarget(
+        streamToken,
+      );
+      return resolvePlayableStream(
+        bridged.encryptedMediaUrl,
+        quality,
+        sourceProvider: bridged.providerId,
+        retryStep: retryStep,
+        forceRefresh: forceRefresh,
       );
     }
     if (resolvedProvider == OnlineSourceProviders.directUrl) {
@@ -732,6 +766,16 @@ class AggregatedOnlineMusicProvider
       retryStep: retryStep,
       forceRefresh: forceRefresh,
     );
+  }
+
+  static bool _isYouTubeTarget(String raw) {
+    final String trimmed = raw.trim();
+    if (trimmed.isEmpty) return false;
+    final Uri? uri = Uri.tryParse(trimmed);
+    if (uri != null && YouTubeOnlineMusicProvider.extractVideoId(uri) != null) {
+      return true;
+    }
+    return RegExp(r'^[a-zA-Z0-9_-]{11}$').hasMatch(trimmed);
   }
 
   Future<List<Uri>> _resolveCatalogBridgeCandidates(
@@ -1010,6 +1054,17 @@ class AggregatedOnlineMusicProvider
     );
   }
 
+  static bool _usesSameResolverEngine(String a, String b) {
+    final String normA = a.trim().toLowerCase();
+    final String normB = b.trim().toLowerCase();
+    if (normA == normB) return true;
+    const Set<String> explodeProviders = <String>{
+      OnlineSourceProviders.youtube,
+      OnlineSourceProviders.ytMusic,
+    };
+    return explodeProviders.contains(normA) && explodeProviders.contains(normB);
+  }
+
   void _collectVerifiedAlternates({
     required OnlineTrackResult seed,
     required List<OnlineTrackResult> rawCandidates,
@@ -1021,8 +1076,12 @@ class AggregatedOnlineMusicProvider
         ? durationTolerance.inMilliseconds
         : VerifiedTrackMatcher.tier2DurationToleranceMs;
     for (final OnlineTrackResult candidate in rawCandidates) {
+      final bool sameEngine = _usesSameResolverEngine(
+        candidate.providerId,
+        seed.providerId,
+      );
       final bool isExactSameItem =
-          candidate.encryptedMediaUrl == seed.encryptedMediaUrl ||
+          (sameEngine && candidate.encryptedMediaUrl == seed.encryptedMediaUrl) ||
           (candidate.providerId == seed.providerId &&
               candidate.remoteId == seed.remoteId);
       if (isExactSameItem ||
