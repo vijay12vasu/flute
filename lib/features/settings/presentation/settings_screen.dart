@@ -913,19 +913,33 @@ class SettingsScreen extends ConsumerWidget {
                                   color: AuroraColors.crispLight,
                                 ),
                               ),
+                              subtitle: const Text(
+                                'Sync Drive songs, playlists, favorites & saved links',
+                                style: TextStyle(
+                                  color: AuroraColors.mutedSlate,
+                                  fontSize: 12,
+                                ),
+                              ),
                               onTap: () async {
-                                await ref
-                                    .read(libraryRepositoryProvider)
-                                    .syncAccountLibrary(
-                                      cloudAccountId: account.id,
-                                      cloudType: account.cloudType,
+                                try {
+                                  await ref
+                                      .read(authSessionProvider.notifier)
+                                      .syncNow(account: account);
+                                  if (context.mounted) {
+                                    showTopFloatingPill(
+                                      context,
+                                      message: 'Cloud library synced',
+                                      icon: FluteIcons.refresh,
                                     );
-                                if (context.mounted) {
-                                  showTopFloatingPill(
-                                    context,
-                                    message: 'Cloud library synced',
-                                    icon: FluteIcons.refresh,
-                                  );
+                                  }
+                                } catch (error) {
+                                  if (context.mounted) {
+                                    showTopFloatingPill(
+                                      context,
+                                      message: 'Sync failed: $error',
+                                      isError: true,
+                                    );
+                                  }
                                 }
                               },
                             ),

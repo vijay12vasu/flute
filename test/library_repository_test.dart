@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flute/cloud_providers/cloud_models.dart';
@@ -11,6 +12,8 @@ import 'package:flute/core/database/app_database.dart';
 import 'package:flute/core/database/auto_backup_scheduler.dart';
 import 'package:flute/core/database/library_repository.dart';
 import 'package:flute/core/database/playlist_repository.dart';
+import 'package:flute/core/providers/app_providers.dart';
+import 'package:flute/features/onboarding/presentation/auth_session_provider.dart';
 import 'package:flute/online_music/online_music_models.dart';
 import 'package:flute/online_music/online_music_provider.dart';
 import 'package:flute/stream_links/stream_link_models.dart';
@@ -1076,6 +1079,212 @@ void main() {
       'Pasted URL Track',
     ]);
   });
+
+  test(
+    'Cross-device Google login via AuthSessionController restores Drive tracks, saved online tracks, favorites, playlists, and supports manual bidirectional syncNow()',
+    () async {
+      final _FakeCloudProvider sharedCloud = _FakeCloudProvider()
+        ..folderId = 'migrated-folder-77';
+      final CloudProviderRegistry sharedRegistry = CloudProviderRegistry(
+        <CloudStorageProvider>[sharedCloud],
+      );
+      final _MockOnlineMusicProvider mockOnline = _MockOnlineMusicProvider();
+
+      // Device 1: Upload Drive track, add & favorite online track, create ordered playlist.
+      final AppDatabase device1Db = AppDatabase(NativeDatabase.memory());
+      addTearDown(device1Db.close);
+      final ProviderContainer device1Container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(device1Db),
+          cloudProviderRegistryProvider.overrideWithValue(sharedRegistry),
+          onlineMusicProvider.overrideWithValue(mockOnline),
+          streamLinkResolverRegistryProvider.overrideWithValue(
+            StreamLinkResolverRegistry(const <StreamLinkResolver>[]),
+          ),
+        ],
+      );
+      addTearDown(device1Container.dispose);
+
+      await device1Container
+          .read(authSessionProvider.notifier)
+          .connectGoogleDrive();
+      final CloudAccount? dev1Account =
+          device1Container.read(authSessionProvider).value;
+      expect(dev1Account, isNotNull);
+
+      final LibraryRepository dev1Lib = device1Container.read(
+        libraryRepositoryProvider,
+      );
+      final PlaylistRepository dev1Playlists = device1Container.read(
+        playlistRepositoryProvider,
+      );
+
+      final List<Track> uploaded = await dev1Lib.uploadAudioFiles(
+        cloudAccountId: dev1Account!.id,
+        cloudType: CloudProviderType.googleDrive,
+        requests: const <CloudUploadRequest>[
+          CloudUploadRequest(
+            sourceFilePath: 'dummy/cloud.mp3',
+            fileName: 'cloud.mp3',
+            title: 'Cloud Anthem',
+            artist: 'Skyline',
+          ),
+        ],
+      );
+      final Track onlineSaved = await dev1Lib.addOnlineTrack(
+        cloudAccountId: dev1Account.id,
+        cloudType: CloudProviderType.googleDrive,
+        track: const OnlineTrackResult(
+          providerId: OnlineSourceProviders.jiosaavn,
+          remoteId: 'js-501',
+          title: 'Neon Drift',
+          artist: 'Luna',
+          encryptedMediaUrl: 'enc-501',
+          durationMs: 185000,
+          artworkUrl: 'https://c.saavncdn.com/501/neon.jpg',
+        ),
+      );
+      await dev1Lib.toggleFavorite(onlineSaved.id);
+      await dev1Lib.toggleFavorite(uploaded.single.id);
+
+      final Playlist roadtrip = await dev1Playlists.createPlaylistWithTracks(
+        name: 'Cross Device Mix',
+        tracks: <Track>[onlineSaved, uploaded.single],
+        cloudType: CloudProviderType.googleDrive,
+      );
+      expect(roadtrip.name, 'Cross Device Mix');
+
+      // Flush debounced auto-backup (simulating background write completing).
+      await device1Container.read(autoBackupSchedulerProvider).flush();
+      expect(
+        sharedCloud.metadataFiles.containsKey(
+          AppConfig.playlistsBackupFileName,
+        ),
+        isTrue,
+      );
+
+      // Device 2: Brand-new phone signs into the same Google account.
+      final AppDatabase device2Db = AppDatabase(NativeDatabase.memory());
+      addTearDown(device2Db.close);
+      final ProviderContainer device2Container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(device2Db),
+          cloudProviderRegistryProvider.overrideWithValue(sharedRegistry),
+          onlineMusicProvider.overrideWithValue(mockOnline),
+          streamLinkResolverRegistryProvider.overrideWithValue(
+            StreamLinkResolverRegistry(const <StreamLinkResolver>[]),
+          ),
+        ],
+      );
+      addTearDown(device2Container.dispose);
+
+      await device2Container
+          .read(authSessionProvider.notifier)
+          .connectGoogleDrive();
+      final CloudAccount? dev2Account =
+          device2Container.read(authSessionProvider).value;
+      expect(dev2Account, isNotNull);
+      expect(dev2Account!.rootFolderId, 'migrated-folder-77');
+
+      final LibraryRepository dev2Lib = device2Container.read(
+        libraryRepositoryProvider,
+      );
+      final PlaylistRepository dev2Playlists = device2Container.read(
+        playlistRepositoryProvider,
+      );
+
+      final List<Track> dev2AllTracks = await dev2Lib.getAllAccountTracks(
+        dev2Account.id,
+      );
+      expect(dev2AllTracks, hasLength(2));
+      final Track restoredCloud = dev2AllTracks.firstWhere(
+        (Track t) => t.remoteFileId == 'uploaded-cloud.mp3',
+      );
+      final Track restoredOnline = dev2AllTracks.firstWhere(
+        (Track t) => t.remoteFileId == 'online:jiosaavn:js-501',
+      );
+      expect(restoredCloud.isFavorite, isTrue);
+      expect(restoredOnline.isFavorite, isTrue);
+      expect(restoredOnline.inLibrary, isFalse);
+
+      final List<PlaylistSummary> dev2Lists = await dev2Playlists.getPlaylists();
+      expect(dev2Lists.single.playlist.name, 'Cross Device Mix');
+      final PlaylistDetail? dev2Detail = await dev2Playlists.getPlaylistDetail(
+        dev2Lists.single.playlist.id,
+      );
+      expect(
+        dev2Detail?.tracks.map((Track t) => t.remoteFileId).toList(),
+        <String>['online:jiosaavn:js-501', 'uploaded-cloud.mp3'],
+      );
+
+      // Device 2 creates a new playlist locally and invokes manual syncNow():
+      // bidirectional sync merges and pushes updated playlists.json to Drive.
+      await dev2Playlists.createPlaylist(name: 'Phone Two Additions');
+      final LibrarySyncResult manualResult = await device2Container
+          .read(authSessionProvider.notifier)
+          .syncNow();
+      expect(manualResult.totalRemoteCount, 1);
+      expect(
+        sharedCloud.metadataFiles[AppConfig.playlistsBackupFileName],
+        contains('Phone Two Additions'),
+      );
+    },
+  );
+
+  test(
+    'restorePlaylistsFromCloud falls back to airloop_backup.json and upgrades to playlists.json',
+    () async {
+      final _FakeCloudProvider legacyCloud = _FakeCloudProvider()
+        ..remoteFiles = const <CloudAudioFile>[
+          CloudAudioFile(
+            remoteFileId: 'airloop-track-1',
+            cloudType: CloudProviderType.googleDrive,
+            fileName: 'legacy.mp3',
+            title: 'Legacy Song',
+          ),
+        ]
+        ..metadataFiles['airloop_backup.json'] =
+            '{"schemaVersion":5,"playlists":[{"name":"Old AirLoop List","tracks":[{"cloudType":"google_drive","remoteFileId":"airloop-track-1","sourceType":"cloud","sortOrder":0}]}],"favorites":[{"cloudType":"google_drive","remoteFileId":"airloop-track-1"}],"trackMetadata":[{"cloudType":"google_drive","remoteFileId":"airloop-track-1","sourceType":"cloud","isFavorite":true}]}';
+      final CloudProviderRegistry legacyRegistry = CloudProviderRegistry(
+        <CloudStorageProvider>[legacyCloud],
+      );
+      final PlaylistRepository playlistRepo = PlaylistRepository(
+        database: db,
+        registry: legacyRegistry,
+      );
+      final LibraryRepository libRepo = LibraryRepository(
+        database: db,
+        registry: legacyRegistry,
+        onAfterSyncRestore:
+            ({
+              required CloudProviderType cloudType,
+              required int cloudAccountId,
+            }) async {
+              await playlistRepo.restorePlaylistsFromCloud(
+                cloudType: cloudType,
+                cloudAccountId: cloudAccountId,
+              );
+            },
+      );
+
+      final CloudAccount account = await libRepo.connectAccount(
+        CloudProviderType.googleDrive,
+      );
+      await libRepo.syncAccountLibrary(
+        cloudAccountId: account.id,
+        cloudType: CloudProviderType.googleDrive,
+      );
+
+      final List<Track> tracks = await libRepo.getTracksForAccount(account.id);
+      expect(tracks.single.isFavorite, isTrue);
+      final List<PlaylistSummary> playlists = await playlistRepo.getPlaylists();
+      expect(playlists.single.playlist.name, 'Old AirLoop List');
+      expect(
+        legacyCloud.metadataFiles.containsKey(AppConfig.playlistsBackupFileName),
+        isTrue,
+      );
+    },
+  );
 }
 
 class _MockOnlineMusicProvider implements OnlineMusicProvider {

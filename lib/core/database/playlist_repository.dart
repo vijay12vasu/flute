@@ -860,7 +860,8 @@ class PlaylistRepository {
   Future<String> exportBackupJson() => exportPlaylistsJson();
 
   /// Restores playlists, favorites, custom titles, and play stats from
-  /// `playlists.json` stored in [cloudType]'s locked folder.
+  /// `playlists.json` (or legacy `flute_backup.json` / `airloop_backup.json`)
+  /// stored in [cloudType]'s locked folder.
   Future<PlaylistRestoreResult> restorePlaylistsFromCloud({
     required CloudProviderType cloudType,
     required int cloudAccountId,
@@ -873,9 +874,25 @@ class PlaylistRepository {
       );
     }
     final CloudStorageProvider provider = _registry.resolve(cloudType);
-    final String? rawJson = await provider.loadMetadataFile(
+    String? rawJson = await provider.loadMetadataFile(
       fileName: AppConfig.playlistsBackupFileName,
     );
+    bool restoredFromLegacyFile = false;
+    if (rawJson == null || rawJson.trim().isEmpty) {
+      for (final String fallbackName in const <String>[
+        AppConfig.guestBackupFileName,
+        'airloop_backup.json',
+      ]) {
+        final String? candidate = await provider.loadMetadataFile(
+          fileName: fallbackName,
+        );
+        if (candidate != null && candidate.trim().isNotEmpty) {
+          rawJson = candidate;
+          restoredFromLegacyFile = true;
+          break;
+        }
+      }
+    }
     if (rawJson == null || rawJson.trim().isEmpty) {
       return const PlaylistRestoreResult(
         playlistsRestored: 0,
@@ -884,11 +901,20 @@ class PlaylistRepository {
       );
     }
 
-    return importBackupJson(
+    final PlaylistRestoreResult result = await importBackupJson(
       rawJson,
       cloudAccountId: cloudAccountId,
       targetCloudType: cloudType,
     );
+    if (restoredFromLegacyFile &&
+        (result.playlistsRestored > 0 || result.tracksLinked > 0)) {
+      try {
+        await backupPlaylistsToCloud(cloudType);
+      } catch (_) {
+        // Best-effort upgrade of legacy backup filename to playlists.json.
+      }
+    }
+    return result;
   }
 
   /// Imports a raw JSON backup (`playlists.json` or `flute_backup.json`)
@@ -1224,9 +1250,65 @@ class PlaylistRepository {
             continue;
           }
 
-          final Track? matched =
+          Track? matched =
               trackByKey['$cloudKey:$remoteFileId'] ??
               trackByRemoteId[remoteFileId];
+          if (matched == null) {
+            final String? tSourceType = tMap['sourceType'] as String?;
+            final String? tSourceUrl = tMap['sourceUrl'] as String?;
+            if (tSourceType != null &&
+                tSourceType != TrackSourceTypes.cloud &&
+                tSourceUrl != null &&
+                tSourceUrl.trim().isNotEmpty) {
+              final String? tTitle = tMap['title'] as String?;
+              final String? tArtist = tMap['artist'] as String?;
+              final String? tArtworkUrl = tMap['artworkUrl'] as String?;
+              final String? tSourceProvider = tMap['sourceProvider'] as String?;
+              final String? normalizedProvider =
+                  tSourceType == TrackSourceTypes.online
+                  ? OnlineSourceProviders.normalize(
+                      explicitProvider: tSourceProvider,
+                      remoteFileId: remoteFileId,
+                      sourceUrl: tSourceUrl,
+                    )
+                  : tSourceProvider;
+              final bool restoredInLibrary =
+                  tSourceType == TrackSourceTypes.local ||
+                  tSourceType != TrackSourceTypes.online ||
+                  normalizedProvider == OnlineSourceProviders.directUrl;
+              final CloudProviderType effectiveCloudType =
+                  (targetCloudType != null &&
+                      tSourceType != TrackSourceTypes.local)
+                  ? targetCloudType
+                  : CloudProviderType.fromStorageKey(cloudKey);
+              matched = await _db
+                  .into(_db.tracks)
+                  .insertReturning(
+                    TracksCompanion(
+                      cloudAccountId: Value<int>(cloudAccountId),
+                      cloudType: Value<CloudProviderType>(effectiveCloudType),
+                      remoteFileId: Value<String>(remoteFileId),
+                      title: Value<String>(
+                        tTitle != null && tTitle.trim().isNotEmpty
+                            ? tTitle.trim()
+                            : (tSourceType == TrackSourceTypes.online
+                                  ? 'Online Audio'
+                                  : 'YouTube Audio'),
+                      ),
+                      artist: Value<String?>(tArtist),
+                      sourceType: Value<String>(tSourceType),
+                      sourceProvider: Value<String?>(normalizedProvider),
+                      sourceUrl: Value<String?>(tSourceUrl.trim()),
+                      artworkUrl: Value<String?>(tArtworkUrl),
+                      inLibrary: Value<bool>(restoredInLibrary),
+                    ),
+                  );
+              trackByKey['${effectiveCloudType.storageKey}:$remoteFileId'] =
+                  matched;
+              trackByKey['$cloudKey:$remoteFileId'] = matched;
+              trackByRemoteId[remoteFileId] = matched;
+            }
+          }
           if (matched == null) {
             skippedMissingTracks += 1;
             continue;
@@ -1444,6 +1526,8 @@ class PlaylistRepository {
         cloudType ?? (tracks.isNotEmpty ? tracks.first.cloudType : null);
     if (backupCloudType != null) {
       onPlaylistsChanged?.call(backupCloudType);
+    } else {
+      _notifyPlaylistsChanged();
     }
     return created;
   }

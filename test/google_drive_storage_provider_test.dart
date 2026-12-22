@@ -1140,6 +1140,269 @@ void main() {
       expect(created.title, 'Midnight Neon');
       expect(created.sourceUrl, 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
     });
+
+    test(
+      'ensureRootFolder adopts populated legacy AirLoop Music folder, trashes empty Flute Music duplicate, reads airloop_* appProperties, and restores airloop_backup.json',
+      () async {
+        Map<String, Object?>? adoptedPatchBody;
+        Map<String, Object?>? trashedDuplicateBody;
+        bool emptyFluteFolderTrashed = false;
+
+        final _FakeSessionSource session = _FakeSessionSource(
+          clientHandler: (http.Request request) async {
+            final String q = request.url.queryParameters['q'] ?? '';
+            if (request.method == 'GET' &&
+                q.contains('application/vnd.google-apps.folder')) {
+              return http.Response(
+                jsonEncode(<String, Object?>{
+                  'files': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'id': 'empty-flute-folder',
+                      'name': AppConfig.cloudFolderName,
+                      'trashed': false,
+                      'appProperties': <String, String>{
+                        AppConfig.rootFolderAppPropertyKey:
+                            AppConfig.rootFolderAppPropertyValue,
+                      },
+                    },
+                    <String, Object?>{
+                      'id': 'legacy-airloop-folder',
+                      'name': 'AirLoop Music',
+                      'trashed': false,
+                      'appProperties': <String, String>{
+                        'airloop_root': 'true',
+                      },
+                    },
+                  ],
+                }),
+                200,
+                headers: <String, String>{'content-type': 'application/json'},
+              );
+            }
+
+            if (request.method == 'GET' &&
+                q.contains("'empty-flute-folder' in parents") &&
+                !q.contains("mimeType contains 'audio/'") &&
+                !q.contains('airloop_backup.json')) {
+              return http.Response(
+                jsonEncode(<String, Object?>{'files': <Object>[]}),
+                200,
+                headers: <String, String>{'content-type': 'application/json'},
+              );
+            }
+
+            if (request.method == 'GET' &&
+                q.contains("'legacy-airloop-folder' in parents") &&
+                !q.contains("mimeType contains 'audio/'") &&
+                !q.contains('airloop_backup.json')) {
+              return http.Response(
+                jsonEncode(<String, Object?>{
+                  'files': <Map<String, Object?>>[
+                    <String, Object?>{'id': 'legacy-track-1'},
+                  ],
+                }),
+                200,
+                headers: <String, String>{'content-type': 'application/json'},
+              );
+            }
+
+            if (request.method == 'PATCH' &&
+                request.url.path.endsWith('/files/legacy-airloop-folder')) {
+              adoptedPatchBody =
+                  jsonDecode(request.body) as Map<String, Object?>;
+              return http.Response(
+                jsonEncode(<String, Object?>{
+                  'id': 'legacy-airloop-folder',
+                  'name': AppConfig.cloudFolderName,
+                  'appProperties': adoptedPatchBody?['appProperties'],
+                }),
+                200,
+                headers: <String, String>{'content-type': 'application/json'},
+              );
+            }
+
+            if (request.method == 'PATCH' &&
+                request.url.path.endsWith('/files/empty-flute-folder')) {
+              trashedDuplicateBody =
+                  jsonDecode(request.body) as Map<String, Object?>;
+              emptyFluteFolderTrashed =
+                  trashedDuplicateBody?['trashed'] == true;
+              return http.Response(
+                jsonEncode(<String, Object?>{
+                  'id': 'empty-flute-folder',
+                  'trashed': true,
+                }),
+                200,
+                headers: <String, String>{'content-type': 'application/json'},
+              );
+            }
+
+            if (request.method == 'GET' &&
+                q.contains("'legacy-airloop-folder' in parents") &&
+                q.contains("mimeType contains 'audio/'")) {
+              return http.Response(
+                jsonEncode(<String, Object?>{
+                  'files': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'id': 'legacy-track-1',
+                      'name': '01_raw_song.mp3',
+                      'mimeType': 'audio/mpeg',
+                      'size': '4096',
+                      'trashed': false,
+                      'parents': <String>['legacy-airloop-folder'],
+                      'appProperties': <String, String>{
+                        'airloop_title': 'Legacy Aurora Song',
+                        'airloop_artist': 'Legacy Artist',
+                        'airloop_album': 'AirLoop Tape',
+                        'airloop_duration_ms': '212000',
+                        'airloop_yt_id': 'dQw4w9WgXcQ',
+                      },
+                    },
+                  ],
+                }),
+                200,
+                headers: <String, String>{'content-type': 'application/json'},
+              );
+            }
+
+            if (request.method == 'GET' &&
+                q.contains("'legacy-airloop-folder' in parents") &&
+                q.contains("name = 'airloop_backup.json'")) {
+              return http.Response(
+                jsonEncode(<String, Object?>{
+                  'files': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'id': 'legacy-backup-1',
+                      'name': 'airloop_backup.json',
+                      'trashed': false,
+                      'parents': <String>['legacy-airloop-folder'],
+                    },
+                  ],
+                }),
+                200,
+                headers: <String, String>{'content-type': 'application/json'},
+              );
+            }
+
+            if (request.method == 'GET' &&
+                request.url.path.endsWith('/files/legacy-backup-1') &&
+                request.url.queryParameters['alt'] == 'media') {
+              return http.Response(
+                '{"schemaVersion":5,"playlists":[{"name":"AirLoop Mix","tracks":[]}]}',
+                200,
+                headers: <String, String>{'content-type': 'application/json'},
+              );
+            }
+
+            return http.Response(
+              'Unexpected: ${request.method} ${request.url}',
+              400,
+            );
+          },
+        )..initialCachedFolderId = 'empty-flute-folder';
+
+        final GoogleDriveStorageProvider provider = GoogleDriveStorageProvider(
+          sessionSource: session,
+        );
+
+        // Even if cold launch reads cached empty folder ID first, ensureRootFolder
+        // must verify against Drive and recover the populated AirLoop Music folder.
+        final CloudAccountProfile? current = await provider.getCurrentAccount();
+        expect(current?.rootFolderId, 'empty-flute-folder');
+
+        final String folderId = await provider.ensureRootFolder();
+        expect(folderId, 'legacy-airloop-folder');
+        expect(await session.getCachedRootFolderId(), 'legacy-airloop-folder');
+        expect(adoptedPatchBody?['name'], AppConfig.cloudFolderName);
+        expect(adoptedPatchBody?['appProperties'], <String, String>{
+          'airloop_root': 'true',
+          AppConfig.rootFolderAppPropertyKey:
+              AppConfig.rootFolderAppPropertyValue,
+        });
+        expect(emptyFluteFolderTrashed, isTrue);
+
+        final List<CloudAudioFile> audioFiles = await provider.listAudioFiles();
+        expect(audioFiles, hasLength(1));
+        expect(audioFiles.single.title, 'Legacy Aurora Song');
+        expect(audioFiles.single.artist, 'Legacy Artist');
+        expect(audioFiles.single.album, 'AirLoop Tape');
+        expect(audioFiles.single.durationMs, 212000);
+        expect(
+          audioFiles.single.sourceUrl,
+          'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        );
+
+        final String? restoredJson = await provider.loadMetadataFile(
+          fileName: AppConfig.playlistsBackupFileName,
+        );
+        expect(restoredJson, contains('AirLoop Mix'));
+      },
+    );
+
+    test(
+      'ensureRootFolder adopts lone legacy AirLoop Music folder and renames to Flute Music',
+      () async {
+        Map<String, Object?>? adoptedPatchBody;
+
+        final _FakeSessionSource session = _FakeSessionSource(
+          clientHandler: (http.Request request) async {
+            final String q = request.url.queryParameters['q'] ?? '';
+            if (request.method == 'GET' &&
+                q.contains('application/vnd.google-apps.folder')) {
+              return http.Response(
+                jsonEncode(<String, Object?>{
+                  'files': <Map<String, Object?>>[
+                    <String, Object?>{
+                      'id': 'only-airloop-folder',
+                      'name': 'AirLoop Music',
+                      'trashed': false,
+                      'appProperties': <String, String>{
+                        'airloop_root': 'true',
+                      },
+                    },
+                  ],
+                }),
+                200,
+                headers: <String, String>{'content-type': 'application/json'},
+              );
+            }
+
+            if (request.method == 'PATCH' &&
+                request.url.path.endsWith('/files/only-airloop-folder')) {
+              adoptedPatchBody =
+                  jsonDecode(request.body) as Map<String, Object?>;
+              return http.Response(
+                jsonEncode(<String, Object?>{
+                  'id': 'only-airloop-folder',
+                  'name': AppConfig.cloudFolderName,
+                  'appProperties': adoptedPatchBody?['appProperties'],
+                }),
+                200,
+                headers: <String, String>{'content-type': 'application/json'},
+              );
+            }
+
+            return http.Response(
+              'Unexpected: ${request.method} ${request.url}',
+              400,
+            );
+          },
+        );
+
+        final GoogleDriveStorageProvider provider = GoogleDriveStorageProvider(
+          sessionSource: session,
+        );
+
+        final String folderId = await provider.ensureRootFolder();
+        expect(folderId, 'only-airloop-folder');
+        expect(adoptedPatchBody?['name'], AppConfig.cloudFolderName);
+        expect(adoptedPatchBody?['appProperties'], <String, String>{
+          'airloop_root': 'true',
+          AppConfig.rootFolderAppPropertyKey:
+              AppConfig.rootFolderAppPropertyValue,
+        });
+      },
+    );
   });
 }
 

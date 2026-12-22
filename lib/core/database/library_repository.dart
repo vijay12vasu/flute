@@ -1194,6 +1194,10 @@ class LibraryRepository {
       savedTracks.add(saved);
     }
 
+    if (savedTracks.isNotEmpty) {
+      onMetadataChanged?.call(cloudType);
+    }
+
     return List<Track>.unmodifiable(savedTracks);
   }
 

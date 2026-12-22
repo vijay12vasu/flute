@@ -23,6 +23,7 @@ import '../../../core/widgets/top_floating_pill.dart';
 import '../../../online_music/aggregated_music_provider.dart';
 import '../../../online_music/online_music_provider.dart';
 import '../../../stream_links/stream_link_models.dart';
+import '../../onboarding/presentation/auth_session_provider.dart';
 import '../../playlists/presentation/playlist_providers.dart';
 import '../../search/presentation/artist_album_screen.dart';
 import '../../search/presentation/paste_link_dialog.dart';
@@ -1203,17 +1204,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     }
     try {
       await ref
-          .read(libraryRepositoryProvider)
-          .syncAccountLibrary(
-            cloudAccountId: widget.account.id,
-            cloudType: widget.account.cloudType,
-          );
-      await ref
-          .read(playlistRepositoryProvider)
-          .restorePlaylistsFromCloud(
-            cloudType: widget.account.cloudType,
-            cloudAccountId: widget.account.id,
-          );
+          .read(authSessionProvider.notifier)
+          .syncNow(account: widget.account);
     } catch (error) {
       if (mounted) {
         showTopFloatingPill(

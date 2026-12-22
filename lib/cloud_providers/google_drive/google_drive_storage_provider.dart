@@ -31,6 +31,9 @@ class GoogleDriveStorageProvider implements CloudStorageProvider {
   }) : _driveApiFactory = driveApiFactory ?? drive.DriveApi.new;
 
   static const String _folderMimeType = 'application/vnd.google-apps.folder';
+  static const String _legacyCloudFolderName = 'AirLoop Music';
+  static const String _legacyRootFolderAppPropertyKey = 'airloop_root';
+  static const String _legacyBackupFileName = 'airloop_backup.json';
   static const String _fileListFields =
       'nextPageToken, files(id, name, mimeType, size, parents, trashed, appProperties)';
   static const String _singleFileFields =
@@ -67,12 +70,10 @@ class GoogleDriveStorageProvider implements CloudStorageProvider {
       return null;
     }
     if (profile.rootFolderId != null && profile.rootFolderId!.isNotEmpty) {
-      _cachedRootFolderId = profile.rootFolderId;
       return profile;
     }
     final String? cachedId = await _sessionSource.getCachedRootFolderId();
     if (cachedId != null && cachedId.isNotEmpty) {
-      _cachedRootFolderId = cachedId;
       return profile.copyWith(rootFolderId: cachedId);
     }
     return profile;
@@ -86,31 +87,114 @@ class GoogleDriveStorageProvider implements CloudStorageProvider {
     }
 
     return _withDriveApi((drive.DriveApi api) async {
-      // 1. Primary lookup: tagged with flute_root=true
+      // 1. Primary lookup: tagged with flute_root=true OR legacy AirLoop folder
       final String escapedKey = _escapeQueryValue(
         AppConfig.rootFolderAppPropertyKey,
       );
       final String escapedValue = _escapeQueryValue(
         AppConfig.rootFolderAppPropertyValue,
       );
+      final String escapedLegacyKey = _escapeQueryValue(
+        _legacyRootFolderAppPropertyKey,
+      );
+      final String escapedLegacyFolderName = _escapeQueryValue(
+        _legacyCloudFolderName,
+      );
       final String taggedQuery =
           "mimeType = '$_folderMimeType' "
           'and trashed = false '
-          "and appProperties has { key='$escapedKey' and value='$escapedValue' }";
+          "and (appProperties has { key='$escapedKey' and value='$escapedValue' } "
+          "or appProperties has { key='$escapedLegacyKey' and value='$escapedValue' } "
+          "or name = '$escapedLegacyFolderName')";
 
       final drive.FileList taggedList = await api.files.list(
         q: taggedQuery,
         spaces: 'drive',
-        pageSize: 10,
+        pageSize: 20,
         $fields: 'files(id, name, trashed, appProperties)',
       );
 
-      for (final drive.File candidate in (taggedList.files ?? <drive.File>[])) {
-        final String? id = candidate.id;
-        if (id != null && id.isNotEmpty && candidate.trashed != true) {
+      final List<drive.File> candidates = (taggedList.files ?? <drive.File>[])
+          .where(
+            (drive.File f) =>
+                f.id != null && f.id!.isNotEmpty && f.trashed != true,
+          )
+          .toList(growable: false);
+
+      if (candidates.isNotEmpty) {
+        final List<drive.File> fluteFolders = <drive.File>[];
+        final List<drive.File> legacyFolders = <drive.File>[];
+
+        for (final drive.File candidate in candidates) {
+          final bool hasFluteProp =
+              candidate.appProperties?[AppConfig.rootFolderAppPropertyKey] ==
+              AppConfig.rootFolderAppPropertyValue;
+          final bool hasLegacyProp =
+              candidate.appProperties?[_legacyRootFolderAppPropertyKey] ==
+              AppConfig.rootFolderAppPropertyValue;
+          final bool isNamedLegacy = candidate.name == _legacyCloudFolderName;
+          final bool needsLegacyAdoption =
+              isNamedLegacy || (hasLegacyProp && !hasFluteProp);
+          if (needsLegacyAdoption) {
+            legacyFolders.add(candidate);
+          } else {
+            fluteFolders.add(candidate);
+          }
+        }
+
+        if (fluteFolders.length == 1 && legacyFolders.isEmpty) {
+          final String id = fluteFolders.single.id!;
           _cachedRootFolderId = id;
           await _sessionSource.cacheRootFolderId(id);
           return id;
+        }
+
+        if (fluteFolders.isEmpty && legacyFolders.isNotEmpty) {
+          final drive.File chosen = await _pickBestLegacyFolder(
+            api,
+            legacyFolders,
+          );
+          final String adoptedId = await _adoptLegacyFolder(api, chosen);
+          _cachedRootFolderId = adoptedId;
+          await _sessionSource.cacheRootFolderId(adoptedId);
+          return adoptedId;
+        }
+
+        if (fluteFolders.isNotEmpty && legacyFolders.isNotEmpty) {
+          final drive.File? populatedFlute = await _findPopulatedFolder(
+            api,
+            fluteFolders,
+          );
+          final drive.File? populatedLegacy = await _findPopulatedFolder(
+            api,
+            legacyFolders,
+          );
+
+          if (populatedFlute == null && populatedLegacy != null) {
+            final String adoptedId = await _adoptLegacyFolder(
+              api,
+              populatedLegacy,
+            );
+            await _trashDuplicateFolders(api, fluteFolders);
+            _cachedRootFolderId = adoptedId;
+            await _sessionSource.cacheRootFolderId(adoptedId);
+            return adoptedId;
+          }
+
+          final String chosenId = (populatedFlute ?? fluteFolders.first).id!;
+          _cachedRootFolderId = chosenId;
+          await _sessionSource.cacheRootFolderId(chosenId);
+          return chosenId;
+        }
+
+        if (fluteFolders.length > 1) {
+          final drive.File chosen =
+              await _findPopulatedFolder(api, fluteFolders) ??
+              fluteFolders.first;
+          final String chosenId = chosen.id!;
+          _cachedRootFolderId = chosenId;
+          await _sessionSource.cacheRootFolderId(chosenId);
+          return chosenId;
         }
       }
 
@@ -529,12 +613,19 @@ class GoogleDriveStorageProvider implements CloudStorageProvider {
   @override
   Future<String?> loadMetadataFile({required String fileName}) async {
     final String folderId = await ensureRootFolder();
+    final List<String> fallbackNames =
+        fileName == AppConfig.playlistsBackupFileName
+        ? const <String>[AppConfig.guestBackupFileName, _legacyBackupFileName]
+        : (fileName == AppConfig.guestBackupFileName
+              ? const <String>[_legacyBackupFileName]
+              : const <String>[]);
 
     return _withDriveApi((drive.DriveApi api) async {
       final drive.File? existing = await _findLockedFolderFileByName(
         api,
         folderId: folderId,
         fileName: fileName,
+        fallbackNames: fallbackNames,
       );
       if (existing == null || existing.id == null) {
         return null;
@@ -635,30 +726,143 @@ class GoogleDriveStorageProvider implements CloudStorageProvider {
     drive.DriveApi api, {
     required String folderId,
     required String fileName,
+    List<String> fallbackNames = const <String>[],
   }) async {
     final String escapedFolderId = _escapeQueryValue(folderId);
-    final String escapedName = _escapeQueryValue(fileName);
+    final List<String> searchNames = <String>[
+      fileName,
+      for (final String name in fallbackNames)
+        if (name != fileName) name,
+    ];
+    final String nameClause = searchNames.length == 1
+        ? "name = '${_escapeQueryValue(searchNames.single)}'"
+        : '(${searchNames.map((String n) => "name = '${_escapeQueryValue(n)}'").join(' or ')})';
     final String query =
         "'$escapedFolderId' in parents "
-        "and name = '$escapedName' "
+        'and $nameClause '
         'and trashed = false';
 
     final drive.FileList list = await api.files.list(
       q: query,
       spaces: 'drive',
-      pageSize: 5,
+      pageSize: 10,
       $fields: 'files(id, name, parents, trashed)',
     );
 
-    final List<drive.File> matches = list.files ?? <drive.File>[];
-    for (final drive.File file in matches) {
-      if (file.id != null &&
-          file.trashed != true &&
-          (file.parents?.contains(folderId) ?? false)) {
-        return file;
+    final List<drive.File> matches = (list.files ?? <drive.File>[])
+        .where(
+          (drive.File file) =>
+              file.id != null &&
+              file.trashed != true &&
+              (file.parents?.contains(folderId) ?? false),
+        )
+        .toList(growable: false);
+    if (matches.isEmpty) {
+      return null;
+    }
+
+    for (final String preferredName in searchNames) {
+      for (final drive.File file in matches) {
+        if (file.name == preferredName) {
+          return file;
+        }
+      }
+    }
+    return matches.first;
+  }
+
+  Future<bool> _folderHasAnyFiles(drive.DriveApi api, String folderId) async {
+    final String escapedFolderId = _escapeQueryValue(folderId);
+    final drive.FileList children = await api.files.list(
+      q: "'$escapedFolderId' in parents and trashed = false",
+      spaces: 'drive',
+      pageSize: 1,
+      $fields: 'files(id)',
+    );
+    return (children.files ?? const <drive.File>[]).isNotEmpty;
+  }
+
+  Future<drive.File?> _findPopulatedFolder(
+    drive.DriveApi api,
+    List<drive.File> folders,
+  ) async {
+    for (final drive.File folder in folders) {
+      final String? id = folder.id;
+      if (id != null && id.isNotEmpty && await _folderHasAnyFiles(api, id)) {
+        return folder;
       }
     }
     return null;
+  }
+
+  Future<drive.File> _pickBestLegacyFolder(
+    drive.DriveApi api,
+    List<drive.File> legacyFolders,
+  ) async {
+    if (legacyFolders.length == 1) {
+      return legacyFolders.single;
+    }
+    final drive.File? populated = await _findPopulatedFolder(
+      api,
+      legacyFolders,
+    );
+    if (populated != null) {
+      return populated;
+    }
+    for (final drive.File folder in legacyFolders) {
+      if (folder.appProperties?[_legacyRootFolderAppPropertyKey] ==
+          AppConfig.rootFolderAppPropertyValue) {
+        return folder;
+      }
+    }
+    return legacyFolders.first;
+  }
+
+  Future<String> _adoptLegacyFolder(
+    drive.DriveApi api,
+    drive.File legacyFolder,
+  ) async {
+    final String id = legacyFolder.id!;
+    final Map<String, String> nextProps = <String, String>{
+      for (final MapEntry<String, String?> entry
+          in (legacyFolder.appProperties ?? const <String, String?>{}).entries)
+        if (entry.value != null) entry.key: entry.value!,
+      AppConfig.rootFolderAppPropertyKey: AppConfig.rootFolderAppPropertyValue,
+    };
+
+    try {
+      await api.files.update(
+        drive.File()
+          ..name = AppConfig.cloudFolderName
+          ..appProperties = nextProps,
+        id,
+        $fields: 'id, name, appProperties',
+      );
+    } catch (_) {
+      // Folder adoption still succeeds even if metadata/rename patch fails.
+    }
+    return id;
+  }
+
+  Future<void> _trashDuplicateFolders(
+    drive.DriveApi api,
+    List<drive.File> duplicates,
+  ) async {
+    for (final drive.File duplicate in duplicates) {
+      final String? duplicateId = duplicate.id;
+      if (duplicateId == null || duplicateId.isEmpty) {
+        continue;
+      }
+      try {
+        await api.files.update(
+          drive.File()..trashed = true,
+          duplicateId,
+          $fields: 'id, trashed',
+        );
+      } catch (_) {
+        // Trashing an empty duplicate is best-effort.
+      }
+    }
   }
 
   Future<T> _withDriveApi<T>(
@@ -739,13 +943,13 @@ class GoogleDriveStorageProvider implements CloudStorageProvider {
     final String fileName = file.name ?? file.id ?? 'Unknown Track';
     final Map<String, String?> props =
         file.appProperties ?? const <String, String?>{};
-    final String? customTitle = props['flute_title'];
-    final String title = (customTitle != null && customTitle.trim().isNotEmpty)
-        ? customTitle.trim()
+    final String? customTitle = _readAppProperty(props, 'title');
+    final String title = (customTitle != null && customTitle.isNotEmpty)
+        ? customTitle
         : GoogleDriveAudioFormats.deriveTitleFromFileName(fileName);
-    final String? ytId = props['flute_yt_id'];
-    final String? sourceUrl = (ytId != null && ytId.trim().isNotEmpty)
-        ? 'https://www.youtube.com/watch?v=${ytId.trim()}'
+    final String? ytId = _readAppProperty(props, 'yt_id');
+    final String? sourceUrl = (ytId != null && ytId.isNotEmpty)
+        ? 'https://www.youtube.com/watch?v=$ytId'
         : null;
 
     return CloudAudioFile(
@@ -753,13 +957,25 @@ class GoogleDriveStorageProvider implements CloudStorageProvider {
       cloudType: CloudProviderType.googleDrive,
       fileName: fileName,
       title: title,
-      artist: props['flute_artist'],
-      album: props['flute_album'],
-      durationMs: int.tryParse(props['flute_duration_ms'] ?? ''),
+      artist: _readAppProperty(props, 'artist'),
+      album: _readAppProperty(props, 'album'),
+      durationMs: int.tryParse(_readAppProperty(props, 'duration_ms') ?? ''),
       mimeType: file.mimeType,
       fileSizeBytes: int.tryParse(file.size ?? ''),
       sourceUrl: sourceUrl,
     );
+  }
+
+  String? _readAppProperty(Map<String, String?> props, String suffix) {
+    final String? fluteValue = props['flute_$suffix'];
+    if (fluteValue != null && fluteValue.trim().isNotEmpty) {
+      return fluteValue.trim();
+    }
+    final String? legacyValue = props['airloop_$suffix'];
+    if (legacyValue != null && legacyValue.trim().isNotEmpty) {
+      return legacyValue.trim();
+    }
+    return null;
   }
 
   String? _extractYouTubeVideoId(String? sourceUrl) {

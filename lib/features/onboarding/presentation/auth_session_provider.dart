@@ -53,19 +53,18 @@ class AuthSessionController extends AsyncNotifier<CloudAccount?> {
           .read(cloudProviderRegistryProvider)
           .resolve(cached.cloudType);
       final CloudAccountProfile? silent = await provider.getCurrentAccount();
+      CloudAccount active = cached;
       if (silent != null && ref.mounted) {
-        final CloudAccount updated = await libraryRepo.upsertAccountProfile(
-          silent,
-        );
+        active = await libraryRepo.upsertAccountProfile(silent);
         if (ref.mounted &&
-            state.value?.id == updated.id &&
-            (state.value?.displayName != updated.displayName ||
-                state.value?.rootFolderId != updated.rootFolderId)) {
-          state = AsyncData<CloudAccount?>(updated);
+            state.value?.id == active.id &&
+            (state.value?.displayName != active.displayName ||
+                state.value?.rootFolderId != active.rootFolderId)) {
+          state = AsyncData<CloudAccount?>(active);
         }
       }
       if (ref.mounted) {
-        await _syncAccountBestEffort(libraryRepo, cached);
+        await _syncAccountBestEffort(libraryRepo, active);
       }
     } catch (_) {
       // Silent background refresh must never block cold boot or throw UI errors.
@@ -85,6 +84,17 @@ class AuthSessionController extends AsyncNotifier<CloudAccount?> {
         cloudType: account.cloudType,
         autoRestorePlaylists: true,
       );
+      if (ref.mounted) {
+        final CloudAccount? refreshed = await libraryRepo.getActiveAccount(
+          account.cloudType,
+        );
+        if (ref.mounted &&
+            refreshed != null &&
+            state.value?.id == refreshed.id &&
+            state.value?.rootFolderId != refreshed.rootFolderId) {
+          state = AsyncData<CloudAccount?>(refreshed);
+        }
+      }
     } catch (_) {
       // Best-effort silent background sync.
     }
@@ -111,10 +121,61 @@ class AuthSessionController extends AsyncNotifier<CloudAccount?> {
         // Initial sync/restore errors can be retried from Library/Settings.
       }
 
-      state = AsyncData<CloudAccount?>(account);
+      final CloudAccount refreshed =
+          await libraryRepo.getActiveAccount(CloudProviderType.googleDrive) ??
+          account;
+      state = AsyncData<CloudAccount?>(refreshed);
     } catch (error, stackTrace) {
       state = AsyncError<CloudAccount?>(error, stackTrace);
     }
+  }
+
+  /// Runs a full bidirectional cloud sync:
+  /// 1. Flushes any pending debounced backup writes.
+  /// 2. Ensures/migrates the isolated Drive folder and syncs all audio files.
+  /// 3. Restores playlists, track order, favorites, and saved online tracks.
+  /// 4. Pushes the merged state back to `playlists.json` in Google Drive.
+  Future<LibrarySyncResult> syncNow({CloudAccount? account}) async {
+    final CloudAccount? target = account ?? state.value;
+    if (target == null || !target.cloudType.isCloud) {
+      return const LibrarySyncResult(
+        totalRemoteCount: 0,
+        upsertedCount: 0,
+        prunedCount: 0,
+      );
+    }
+
+    final LibraryRepository libraryRepo = ref.read(libraryRepositoryProvider);
+    final PlaylistRepository playlistRepo = ref.read(
+      playlistRepositoryProvider,
+    );
+
+    await ref.read(autoBackupSchedulerProvider).flush();
+
+    final LibrarySyncResult result = await libraryRepo.syncAccountLibrary(
+      cloudAccountId: target.id,
+      cloudType: target.cloudType,
+      autoRestorePlaylists: false,
+    );
+    await playlistRepo.restorePlaylistsFromCloud(
+      cloudType: target.cloudType,
+      cloudAccountId: target.id,
+    );
+    await playlistRepo.backupPlaylistsToCloud(target.cloudType);
+
+    if (ref.mounted) {
+      final CloudAccount? refreshed = await libraryRepo.getActiveAccount(
+        target.cloudType,
+      );
+      if (ref.mounted &&
+          refreshed != null &&
+          state.value?.id == refreshed.id &&
+          state.value?.rootFolderId != refreshed.rootFolderId) {
+        state = AsyncData<CloudAccount?>(refreshed);
+      }
+    }
+
+    return result;
   }
 
   /// Starts or resumes on-device Guest Mode without Google Sign-In.
