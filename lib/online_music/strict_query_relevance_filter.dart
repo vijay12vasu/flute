@@ -93,17 +93,83 @@ abstract final class StrictQueryRelevanceFilter {
     'latest',
   };
 
+  static const Set<String> _artistSearchFillers = <String>{
+    'hits',
+    'hit',
+    'best',
+    'top',
+    'all',
+    'collection',
+    'favorites',
+    'favourites',
+    'track',
+    'tracks',
+    'playlist',
+    'mixes',
+    'album',
+    'albums',
+  };
+
   /// Lowercase alphanumeric space-collapsed normalization.
   static String normalize(String input) {
     return input.toLowerCase().replaceAll(_nonAlnum, ' ').trim();
   }
 
-  /// Collapses consecutive repeated letters (`feell` -> `feel`, `loove` -> `love`).
+  /// Collapses consecutive repeated letters (`feell` -> `feel`, `arijiit` -> `arijit`).
   static String collapseRepeatedChars(String input) {
     return input.replaceAllMapped(
       _repeatedCharPattern,
       (Match m) => m.group(1)!,
     );
+  }
+
+  /// Computes Damerau-Levenshtein edit distance (insertions, deletions,
+  /// substitutions, and adjacent transpositions).
+  static int damerauLevenshteinDistance(String source, String target) {
+    if (source == target) {
+      return 0;
+    }
+    final int m = source.length;
+    final int n = target.length;
+    if (m == 0) {
+      return n;
+    }
+    if (n == 0) {
+      return m;
+    }
+
+    final List<List<int>> dp = List<List<int>>.generate(
+      m + 1,
+      (_) => List<int>.filled(n + 1, 0),
+    );
+    for (int i = 0; i <= m; i++) {
+      dp[i][0] = i;
+    }
+    for (int j = 0; j <= n; j++) {
+      dp[0][j] = j;
+    }
+
+    for (int i = 1; i <= m; i++) {
+      for (int j = 1; j <= n; j++) {
+        final int cost = source.codeUnitAt(i - 1) == target.codeUnitAt(j - 1)
+            ? 0
+            : 1;
+        int best = dp[i - 1][j] + 1;
+        final int ins = dp[i][j - 1] + 1;
+        if (ins < best) best = ins;
+        final int sub = dp[i - 1][j - 1] + cost;
+        if (sub < best) best = sub;
+        if (i > 1 &&
+            j > 1 &&
+            source.codeUnitAt(i - 1) == target.codeUnitAt(j - 2) &&
+            source.codeUnitAt(i - 2) == target.codeUnitAt(j - 1)) {
+          final int trans = dp[i - 2][j - 2] + 1;
+          if (trans < best) best = trans;
+        }
+        dp[i][j] = best;
+      }
+    }
+    return dp[m][n];
   }
 
   /// Fast Damerau-Levenshtein <= 1 check (single substitution, insertion,
@@ -115,57 +181,36 @@ abstract final class StrictQueryRelevanceFilter {
     if (queryToken.length < 4 || candidateToken.length < 4) {
       return false;
     }
-    final int lenA = queryToken.length;
-    final int lenB = candidateToken.length;
-    if ((lenA - lenB).abs() > 1) {
+    if ((queryToken.length - candidateToken.length).abs() > 1) {
       return false;
     }
+    return damerauLevenshteinDistance(queryToken, candidateToken) <= 1;
+  }
 
-    if (lenA == lenB) {
-      int diffCount = 0;
-      int firstDiff = -1;
-      int secondDiff = -1;
-      for (int i = 0; i < lenA; i++) {
-        if (queryToken.codeUnitAt(i) != candidateToken.codeUnitAt(i)) {
-          diffCount += 1;
-          if (diffCount == 1) {
-            firstDiff = i;
-          } else if (diffCount == 2) {
-            secondDiff = i;
-          } else {
-            return false;
-          }
-        }
-      }
-      if (diffCount <= 1) {
-        return true;
-      }
-      // Single adjacent character swap (`fele` -> `feel`).
-      return secondDiff == firstDiff + 1 &&
-          queryToken.codeUnitAt(firstDiff) ==
-              candidateToken.codeUnitAt(secondDiff) &&
-          queryToken.codeUnitAt(secondDiff) ==
-              candidateToken.codeUnitAt(firstDiff);
+  /// Checks fuzzy token similarity supporting 1 edit on 4-6 char tokens and
+  /// 2 edits on 7+ char tokens (either query or candidate token >= 7 chars
+  /// when both have >= 5 chars).
+  static bool isWithinFuzzyEdits(
+    String queryToken,
+    String candidateToken, {
+    bool allowTwoEditsForLongTokens = false,
+  }) {
+    if (queryToken == candidateToken) {
+      return true;
     }
-
-    final String shorter = lenA < lenB ? queryToken : candidateToken;
-    final String longer = lenA < lenB ? candidateToken : queryToken;
-    int i = 0;
-    int j = 0;
-    bool skipped = false;
-    while (i < shorter.length && j < longer.length) {
-      if (shorter.codeUnitAt(i) == longer.codeUnitAt(j)) {
-        i += 1;
-        j += 1;
-      } else {
-        if (skipped) {
-          return false;
-        }
-        skipped = true;
-        j += 1;
-      }
+    final int lenA = queryToken.length;
+    final int lenB = candidateToken.length;
+    if (lenA < 4 || lenB < 4) {
+      return false;
     }
-    return true;
+    final int maxLen = lenA > lenB ? lenA : lenB;
+    final int minLen = lenA < lenB ? lenA : lenB;
+    final int maxEdits =
+        (allowTwoEditsForLongTokens && maxLen >= 7 && minLen >= 5) ? 2 : 1;
+    if ((lenA - lenB).abs() > maxEdits) {
+      return false;
+    }
+    return damerauLevenshteinDistance(queryToken, candidateToken) <= maxEdits;
   }
 
   static final RegExp _studioNoiseSuffix = RegExp(
@@ -469,11 +514,17 @@ abstract final class StrictQueryRelevanceFilter {
       }
     }
 
+    final int artistPoints = artistMatchScore(query, track);
+    final bool matchedByArtist = artistPoints > 0;
+    if (matchedByArtist) {
+      score += artistPoints;
+    }
+
     final String compactQuery = collapseRepeatedChars(tokens.join());
     final bool compactHit =
         compactQuery.length >= 4 && compactAll.contains(compactQuery);
 
-    if (!compactHit) {
+    if (!compactHit && !matchedByArtist) {
       final int requiredHits = tokens.length <= 2
           ? tokens.length
           : ((tokens.length * 0.6).ceil()).clamp(2, tokens.length);
@@ -981,13 +1032,248 @@ abstract final class StrictQueryRelevanceFilter {
     return false;
   }
 
+  /// Returns a positive score when [track]'s artist/composer tokens cleanly
+  /// match [query] (exact, collapsed, prefix, or generous fuzzy typo edit),
+  /// ensuring artist-matched tracks are never dropped even if the song title
+  /// shares zero words with [query].
+  static int artistMatchScore(String query, OnlineTrackResult track) {
+    final List<String> rawTokens = tokenizeQuery(query);
+    if (rawTokens.isEmpty) {
+      return 0;
+    }
+    final String normArtist = normalize(
+      (track.artist ?? '').replaceAll(_topicSuffix, ''),
+    );
+    if (normArtist.isEmpty) {
+      return 0;
+    }
+    final Set<String> artistWords = _wordSet(normArtist);
+    if (artistWords.isEmpty) {
+      return 0;
+    }
+    final String collapsedArtist = collapseRepeatedChars(normArtist);
+
+    final List<String> filteredTokens = rawTokens
+        .where((String t) => !_artistSearchFillers.contains(t))
+        .toList(growable: false);
+    final List<String> effectiveTokens = filteredTokens.isNotEmpty
+        ? filteredTokens
+        : rawTokens;
+
+    int hits = 0;
+    int points = 0;
+    int longHits = 0;
+    for (final String token in effectiveTokens) {
+      final int p = _fieldScore(
+        token,
+        artistWords,
+        collapsedArtist,
+        exactWeight: 18,
+        prefixWeight: 13,
+        typoWeight: 10,
+        allowTwoEditsForLongTokens: true,
+      );
+      if (p > 0) {
+        hits += 1;
+        points += p;
+        if (token.length >= 4) {
+          longHits += 1;
+        }
+      }
+    }
+
+    final int required = effectiveTokens.length <= 2
+        ? effectiveTokens.length
+        : ((effectiveTokens.length * 0.65).ceil()).clamp(
+            2,
+            effectiveTokens.length,
+          );
+    if (hits >= required) {
+      return points + (hits == effectiveTokens.length ? 28 : 12);
+    }
+
+    // Handle queries like `"ed sheren"` where artist metadata omits the
+    // short 2-char first token (`"ed"`) and only lists `"Sheeran"`, or
+    // compact concatenated queries (`"edsheeran"`).
+    if (effectiveTokens.length == 2 && longHits == 1) {
+      final int minLen = effectiveTokens
+          .map((String t) => t.length)
+          .reduce((int a, int b) => a < b ? a : b);
+      if (minLen <= 2) {
+        return points + 8;
+      }
+    }
+
+    final String compactQuery = collapseRepeatedChars(effectiveTokens.join());
+    final String compactArtist = collapseRepeatedChars(
+      normArtist.replaceAll(' ', ''),
+    );
+    if (compactQuery.length >= 5 &&
+        compactArtist.isNotEmpty &&
+        (compactArtist.contains(compactQuery) ||
+            isWithinFuzzyEdits(
+              compactQuery,
+              compactArtist,
+              allowTwoEditsForLongTokens: true,
+            ))) {
+      return 24;
+    }
+
+    return 0;
+  }
+
+  /// Whether [track]'s artist/composer matches [query] (exact or fuzzy).
+  static bool isArtistMatch(String query, OnlineTrackResult track) =>
+      artistMatchScore(query, track) > 0;
+
+  /// Detects a canonical correctly-spelled artist name from provider
+  /// corrections, autocomplete suggestions, or official-catalog track artists
+  /// when [query] appears misspelled, prefix-shortened, or missing full name.
+  static String? detectLikelyCanonicalArtist(
+    String query,
+    Iterable<OnlineTrackResult> candidates, {
+    String? correctedQuery,
+    List<String> suggestions = const <String>[],
+  }) {
+    final List<String> queryTokens = tokenizeQuery(query)
+        .where((String t) => !_artistSearchFillers.contains(t))
+        .toList(growable: false);
+    if (queryTokens.isEmpty) {
+      return null;
+    }
+    final String normQuery = normalize(queryTokens.join(' '));
+    final bool hasExactTitleMatch = candidates.any((OnlineTrackResult cand) {
+      if (_isTier3Derivative(cand)) {
+        return false;
+      }
+      final String cleanCandTitle = normalize(cleanStudioTitle(cand.title));
+      return cleanCandTitle == normQuery;
+    });
+
+    final Map<String, ({String name, int score})> counts =
+        <String, ({String name, int score})>{};
+    for (final OnlineTrackResult cand in candidates) {
+      final String rawArtist = (cand.artist ?? '')
+          .replaceAll(_topicSuffix, '')
+          .trim();
+      if (rawArtist.isEmpty || _isTier3Derivative(cand)) {
+        continue;
+      }
+      final Iterable<String> artistParts = rawArtist
+          .split(RegExp(r'\s*[,&]\s*|\s+(?:feat\.?|ft\.?|with)\s+', caseSensitive: false))
+          .map((String s) => s.trim())
+          .where((String s) => s.isNotEmpty);
+      for (final String part in artistParts) {
+        final OnlineTrackResult probe = cand.copyWith(artist: part);
+        final int match = artistMatchScore(query, probe);
+        if (match <= 0) {
+          continue;
+        }
+        final String normPart = normalize(part);
+        if (normPart.isEmpty) {
+          continue;
+        }
+        final int officialBonus = isOfficialStudioSource(cand) ? 6 : 1;
+        final existing = counts[normPart];
+        counts[normPart] = (
+          name: existing?.name ?? part,
+          score: (existing?.score ?? 0) + match + officialBonus,
+        );
+      }
+    }
+
+    if (counts.isNotEmpty) {
+      final List<({String norm, String name, int score})> ranked = counts
+          .entries
+          .map((e) => (norm: e.key, name: e.value.name, score: e.value.score))
+          .toList()
+        ..sort((a, b) => b.score.compareTo(a.score));
+      final top = ranked.first;
+      if (top.norm != normQuery) {
+        return top.name;
+      }
+      return null;
+    }
+
+    if (hasExactTitleMatch) {
+      return null;
+    }
+
+    final String? cleanCorr = correctedQuery?.trim();
+    if (cleanCorr != null &&
+        cleanCorr.isNotEmpty &&
+        normalize(cleanCorr) != normQuery &&
+        !containsDerivativeKeyword(cleanCorr) &&
+        !_derivativeTermPattern.hasMatch(cleanCorr)) {
+      final Set<String> corrWords = _wordSet(normalize(cleanCorr));
+      final bool fuzzyFromQuery = queryTokens.any(
+        (String t) =>
+            _fieldScore(
+              t,
+              corrWords,
+              collapseRepeatedChars(normalize(cleanCorr)),
+              exactWeight: 10,
+              prefixWeight: 8,
+              typoWeight: 6,
+              allowTwoEditsForLongTokens: true,
+            ) >
+            0,
+      );
+      if (fuzzyFromQuery) {
+        return cleanCorr;
+      }
+    }
+
+    for (final String suggestion in suggestions) {
+      final String clean = suggestion.trim();
+      final String normSug = normalize(clean);
+      if (clean.isEmpty ||
+          normSug == normQuery ||
+          containsDerivativeKeyword(clean) ||
+          _artistSearchFillers.any(
+            (String filler) => _wordSet(normSug).contains(filler),
+          )) {
+        continue;
+      }
+      final Set<String> sugWords = _wordSet(normSug);
+      final int hits = queryTokens
+          .where(
+            (String t) =>
+                _fieldScore(
+                  t,
+                  sugWords,
+                  collapseRepeatedChars(normSug),
+                  exactWeight: 10,
+                  prefixWeight: 8,
+                  typoWeight: 6,
+                  allowTwoEditsForLongTokens: true,
+                ) >
+                0,
+          )
+          .length;
+      final bool improvedSpelling = queryTokens.any(
+        (String t) => !sugWords.contains(t),
+      );
+      if (hits == queryTokens.length && improvedSpelling) {
+        return clean;
+      }
+    }
+    return null;
+  }
+
   /// Derives grouped Artist and Album highlights from ranked [tracks],
   /// excluding Tier 3 fan remixes/edits whenever official tracks exist.
+  ///
+  /// When [query] is provided, artists fuzzy-matching [query] are sorted first.
   static ({
     List<OnlineArtistHighlight> artists,
     List<OnlineAlbumHighlight> albums,
   })
-  deriveHighlights(List<OnlineTrackResult> tracks, {int maxItems = 12}) {
+  deriveHighlights(
+    List<OnlineTrackResult> tracks, {
+    String? query,
+    int maxItems = 12,
+  }) {
     final List<OnlineTrackResult> officialPool = tracks
         .where((OnlineTrackResult t) => !_isTier3Derivative(t))
         .toList(growable: false);
@@ -1042,8 +1328,7 @@ abstract final class StrictQueryRelevanceFilter {
       }
     }
 
-    final List<OnlineArtistHighlight> artists = artistMap.values
-        .take(maxItems)
+    final List<OnlineArtistHighlight> rawArtists = artistMap.values
         .map(
           (e) => OnlineArtistHighlight(
             name: e.name,
@@ -1052,6 +1337,37 @@ abstract final class StrictQueryRelevanceFilter {
             artistId: e.id,
           ),
         )
+        .toList();
+    if (query != null && query.trim().isNotEmpty && rawArtists.length > 1) {
+      rawArtists.sort((OnlineArtistHighlight a, OnlineArtistHighlight b) {
+        final int matchA = artistMatchScore(
+          query,
+          OnlineTrackResult(
+            providerId: OnlineSourceProviders.jiosaavn,
+            remoteId: 'h-a',
+            title: '',
+            artist: a.name,
+            encryptedMediaUrl: '',
+          ),
+        );
+        final int matchB = artistMatchScore(
+          query,
+          OnlineTrackResult(
+            providerId: OnlineSourceProviders.jiosaavn,
+            remoteId: 'h-b',
+            title: '',
+            artist: b.name,
+            encryptedMediaUrl: '',
+          ),
+        );
+        if (matchA != matchB) {
+          return matchB.compareTo(matchA);
+        }
+        return b.trackCount.compareTo(a.trackCount);
+      });
+    }
+    final List<OnlineArtistHighlight> artists = rawArtists
+        .take(maxItems)
         .toList(growable: false);
     final List<OnlineAlbumHighlight> albums = albumMap.values
         .take(maxItems)
@@ -1180,7 +1496,8 @@ abstract final class StrictQueryRelevanceFilter {
           break;
         }
       }
-      if (hasTitleHit && primary.length < 10) {
+      if ((hasTitleHit || isArtistMatch(query, item)) &&
+          primary.length < 10) {
         primary.add(item);
       } else {
         related.add(item);
@@ -1245,6 +1562,7 @@ abstract final class StrictQueryRelevanceFilter {
       exactWeight: 13,
       prefixWeight: 9,
       typoWeight: 7,
+      allowTwoEditsForLongTokens: true,
     );
     if (artistScore > 0) {
       return artistScore;
@@ -1267,6 +1585,7 @@ abstract final class StrictQueryRelevanceFilter {
     required int exactWeight,
     required int prefixWeight,
     required int typoWeight,
+    bool allowTwoEditsForLongTokens = false,
   }) {
     if (fieldWords.isEmpty && collapsedField.isEmpty) {
       return 0;
@@ -1301,8 +1620,16 @@ abstract final class StrictQueryRelevanceFilter {
     if (rawToken.length >= 4 || collapsedQuery.length >= 4) {
       for (final String word in fieldWords) {
         final String collapsedWord = collapseRepeatedChars(word);
-        if (isWithinOneEdit(rawToken, word) ||
-            isWithinOneEdit(collapsedQuery, collapsedWord)) {
+        if (isWithinFuzzyEdits(
+              rawToken,
+              word,
+              allowTwoEditsForLongTokens: allowTwoEditsForLongTokens,
+            ) ||
+            isWithinFuzzyEdits(
+              collapsedQuery,
+              collapsedWord,
+              allowTwoEditsForLongTokens: allowTwoEditsForLongTokens,
+            )) {
           return typoWeight;
         }
       }

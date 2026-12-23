@@ -21,7 +21,6 @@ import 'package:flute/core/security/secure_storage_service.dart';
 import 'package:flute/core/theme/aurora_colors.dart';
 import 'package:flute/core/theme/aurora_theme.dart';
 import 'package:flute/core/widgets/top_floating_pill.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
 import 'package:flute/features/player/presentation/lyrics_panel.dart';
 import 'package:flute/features/player/presentation/mini_player_bar.dart';
 import 'package:flute/main.dart';
@@ -60,12 +59,6 @@ class _AlwaysOnline implements ConnectivityService {
   Future<bool> checkOnline() async => true;
   @override
   void dispose() => _ctrl.close();
-}
-
-class _EmptyPicker implements AudioFilePicker {
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async =>
-      const <CloudUploadRequest>[];
 }
 
 class _NoopCloud implements CloudStorageProvider {
@@ -657,7 +650,6 @@ void main() {
             onlineMusicProvider.overrideWithValue(onlineMusic),
             lrclibLyricsServiceProvider.overrideWithValue(lyricsService),
             connectivityServiceProvider.overrideWithValue(_AlwaysOnline()),
-            audioFilePickerProvider.overrideWithValue(_EmptyPicker()),
             audioHandlerProvider.overrideWith((Ref ref) {
               ref.onDispose(handler.dispose);
               return handler;

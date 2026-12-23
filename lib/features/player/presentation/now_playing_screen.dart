@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,7 +26,6 @@ import '../../../core/widgets/online_track_artwork.dart';
 import '../../../core/widgets/top_floating_pill.dart';
 import '../../../online_music/online_music.dart';
 import '../../../stream_links/stream_link_models.dart';
-import '../../library/presentation/library_providers.dart';
 import '../../onboarding/presentation/auth_session_provider.dart';
 import '../../playlists/presentation/playlist_detail_screen.dart';
 import '../../playlists/presentation/playlist_providers.dart';
@@ -94,15 +94,57 @@ class NowPlayingScreen extends ConsumerStatefulWidget {
   /// Creates a [NowPlayingScreen].
   const NowPlayingScreen({super.key});
 
+  static final RegExp _artistSplitPattern = RegExp(
+    r'\s*(?:,|&|;|\bfeat\.?|\bft\.?|\bfeaturing\b)\s*',
+    caseSensitive: false,
+  );
+  static final RegExp _topicSuffixPattern = RegExp(
+    r'\s*[-–—]\s*topic$',
+    caseSensitive: false,
+  );
+  static const Set<String> _placeholderArtists = <String>{
+    'unknown',
+    'unknown artist',
+    'various artists',
+    'n/a',
+    'none',
+    '-',
+    '—',
+  };
+
+  /// Splits raw track artist credits into individual, valid artist names,
+  /// filtering placeholders such as `Unknown Artist` and stripping `- Topic`.
+  static List<String> parseArtists(String? raw) {
+    if (raw == null || raw.trim().isEmpty) {
+      return const <String>[];
+    }
+    final List<String> parsed = <String>[];
+    final Set<String> seen = <String>{};
+    for (final String segment in raw.split(_artistSplitPattern)) {
+      final String cleaned = segment
+          .replaceFirst(_topicSuffixPattern, '')
+          .trim();
+      if (cleaned.isEmpty) {
+        continue;
+      }
+      final String lower = cleaned.toLowerCase();
+      if (_placeholderArtists.contains(lower) || !seen.add(lower)) {
+        continue;
+      }
+      parsed.add(cleaned);
+    }
+    return parsed;
+  }
+
   @override
   ConsumerState<NowPlayingScreen> createState() => _NowPlayingScreenState();
 }
 
 class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
-  double? _scrubPositionMs;
-  double? _scrubStartGlobalDy;
+  final ValueNotifier<double?> _scrubPositionMs = ValueNotifier<double?>(null);
   double? _lastRawSliderValue;
-  double _scrubPrecision = 1.0;
+  final ValueNotifier<double> _scrubPrecision = ValueNotifier<double>(1.0);
+  double? _scrubStartGlobalDy;
   bool _showRemainingTime = false;
   double _dismissDragOffset = 0;
   double _coverSwipeOffset = 0;
@@ -114,7 +156,126 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   @override
   void dispose() {
     _heartBurstTimer?.cancel();
+    _scrubPositionMs.dispose();
+    _scrubPrecision.dispose();
     super.dispose();
+  }
+
+  CloudAccount _targetAccount(CloudAccount? active, PlayableTrack track) =>
+      active ??
+      CloudAccount(
+        id: 0,
+        cloudType: track.cloudType,
+        accountEmail: 'guest@local',
+        displayName: 'Guest',
+        isActive: true,
+        createdAt: DateTime.fromMillisecondsSinceEpoch(0),
+      );
+
+  Future<void> _openArtistScreen(
+    BuildContext context, {
+    required String artistName,
+    required PlayableTrack track,
+    required CloudAccount? activeAccount,
+  }) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ArtistAlbumScreen(
+          account: _targetAccount(activeAccount, track),
+          title: artistName,
+          isAlbum: false,
+          heroArtworkUrl: track.artworkUrl,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _onArtistSubtitleTap(
+    BuildContext context, {
+    required List<String> artists,
+    required PlayableTrack track,
+    required CloudAccount? activeAccount,
+  }) async {
+    if (artists.isEmpty) {
+      return;
+    }
+    if (artists.length == 1) {
+      await _openArtistScreen(
+        context,
+        artistName: artists.first,
+        track: track,
+        activeAccount: activeAccount,
+      );
+      return;
+    }
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (BuildContext sheetContext) {
+        return ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.55,
+          ),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(20, 8, 20, 12),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Artists',
+                        style: TextStyle(
+                          color: AuroraColors.crispLight,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 17,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  ...artists.map((String artist) {
+                    return ListTile(
+                      leading: const Icon(
+                        Icons.person_rounded,
+                        color: AuroraColors.coolGrey,
+                      ),
+                      title: Text(
+                        artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AuroraColors.crispLight,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      trailing: const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AuroraColors.mutedSlate,
+                      ),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        Navigator.of(sheetContext).pop();
+                        _openArtistScreen(
+                          context,
+                          artistName: artist,
+                          track: track,
+                          activeAccount: activeAccount,
+                        );
+                      },
+                    );
+                  }),
+                  const SizedBox(height: 8),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<Track?> _ensureSavedTrackRecord({
@@ -299,11 +460,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         snapshot.processingState == FluteProcessingState.loading ||
         snapshot.processingState == FluteProcessingState.buffering;
 
-    final String? primaryArtist = track?.artist
-        ?.split(',')
-        .first
-        .replaceAll(' - Topic', '')
-        .trim();
+    final List<String> parsedArtists = NowPlayingScreen.parseArtists(
+      track?.artist,
+    );
+    final String? primaryArtist = parsedArtists.isNotEmpty
+        ? parsedArtists.first
+        : null;
     final String? albumName = track?.album?.trim();
     final PlaybackContextInfo activeContext = ref.watch(
       playbackContextProvider,
@@ -318,6 +480,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       resizeToAvoidBottomInset: false,
       body: GestureDetector(
         behavior: HitTestBehavior.translucent,
+        dragStartBehavior: DragStartBehavior.down,
         onVerticalDragUpdate: (DragUpdateDetails details) {
           if (details.delta.dy > 0 || _dismissDragOffset > 0) {
             setState(() {
@@ -327,7 +490,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           }
         },
         onVerticalDragEnd: (DragEndDetails details) {
-          if ((details.primaryVelocity ?? 0) > 420 || _dismissDragOffset > 85) {
+          final double dismissThreshold =
+              (MediaQuery.sizeOf(context).height * 0.25).clamp(85.0, 180.0);
+          if ((details.primaryVelocity ?? 0) > 400 ||
+              _dismissDragOffset > dismissThreshold) {
             Navigator.of(context).pop();
           } else if (_dismissDragOffset > 0) {
             setState(() => _dismissDragOffset = 0);
@@ -337,6 +503,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           duration: _dismissDragOffset == 0
               ? const Duration(milliseconds: 180)
               : Duration.zero,
+          curve: Curves.easeOutCubic,
           transform: Matrix4.translationValues(0, _dismissDragOffset, 0),
           child: Stack(
             fit: StackFit.expand,
@@ -419,16 +586,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                       );
                                     } else if (primaryArtist != null &&
                                         primaryArtist.isNotEmpty &&
-                                        activeAccount != null) {
-                                      Navigator.of(context).push(
-                                        MaterialPageRoute<void>(
-                                          builder: (_) => ArtistAlbumScreen(
-                                            title: primaryArtist,
-                                            isAlbum: false,
-                                            account: activeAccount,
-                                            heroArtworkUrl: track?.artworkUrl,
-                                          ),
-                                        ),
+                                        track != null) {
+                                      _openArtistScreen(
+                                        context,
+                                        artistName: primaryArtist,
+                                        track: track,
+                                        activeAccount: activeAccount,
                                       );
                                     }
                                   },
@@ -515,6 +678,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           // Rounded 16px Artwork with Pause Breathing Scale (-4% & dim)
                           Center(
                             child: GestureDetector(
+                              dragStartBehavior: DragStartBehavior.down,
                               onHorizontalDragStart: (_) =>
                                   setState(() => _coverSwipeOffset = 0),
                               onHorizontalDragUpdate: (DragUpdateDetails d) {
@@ -550,11 +714,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                 curve: Curves.easeOutCubic,
                                 child: AnimatedScale(
                                   scale: snapshot.isPlaying ? 1.0 : 0.96,
-                                  duration: const Duration(milliseconds: 280),
+                                  duration: const Duration(milliseconds: 200),
                                   curve: Curves.easeOutCubic,
                                   child: AnimatedOpacity(
                                     opacity: snapshot.isPlaying ? 1.0 : 0.84,
-                                    duration: const Duration(milliseconds: 280),
+                                    duration: const Duration(milliseconds: 200),
                                     child: Stack(
                                       alignment: Alignment.center,
                                       children: <Widget>[
@@ -707,19 +871,90 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                     ),
                                     if (track?.artist?.trim().isNotEmpty ??
                                         false) ...<Widget>[
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        track!.artist!.trim(),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.72,
+                                      const SizedBox(height: 2),
+                                      if (parsedArtists.isEmpty)
+                                        Text(
+                                          track!.artist!.trim(),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.72,
+                                            ),
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w500,
                                           ),
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.w500,
+                                        )
+                                      else
+                                        AuroraSpringPressable(
+                                          pressedScale: 0.97,
+                                          child: Material(
+                                            type: MaterialType.transparency,
+                                            child: InkWell(
+                                              key: const ValueKey<String>(
+                                                'now_playing_artist_button',
+                                              ),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                              onTapDown: (_) => HapticFeedback
+                                                  .selectionClick(),
+                                              onTap: () =>
+                                                  _onArtistSubtitleTap(
+                                                    context,
+                                                    artists: parsedArtists,
+                                                    track: track,
+                                                    activeAccount:
+                                                        activeAccount,
+                                                  ),
+                                              child: ConstrainedBox(
+                                                constraints:
+                                                    const BoxConstraints(
+                                                      minHeight: 38,
+                                                    ),
+                                                child: Padding(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        vertical: 6,
+                                                        horizontal: 2,
+                                                      ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: <Widget>[
+                                                      Flexible(
+                                                        child: Text(
+                                                          track!.artist!.trim(),
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: TextStyle(
+                                                            color: Colors.white
+                                                                .withValues(
+                                                                  alpha: 0.80,
+                                                                ),
+                                                            fontSize: 15,
+                                                            fontWeight:
+                                                                FontWeight.w500,
+                                                          ),
+                                                        ),
+                                                      ),
+                                                      const SizedBox(width: 2),
+                                                      Icon(
+                                                        Icons
+                                                            .chevron_right_rounded,
+                                                        size: 17,
+                                                        color: Colors.white
+                                                            .withValues(
+                                                              alpha: 0.62,
+                                                            ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
                                         ),
-                                      ),
                                     ],
                                   ],
                                 ),
@@ -837,270 +1072,70 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           const SizedBox(height: 12),
 
                           // Playhead-Less Thickening Scrubber (Zero-Lag Seek on onChangeEnd)
-                          Consumer(
-                            builder: (BuildContext context, WidgetRef ref, _) {
-                              final Duration position = ref.watch(
-                                playbackControllerProvider.select(
-                                  (s) => s.position,
-                                ),
-                              );
-                              final double currentMs =
-                                  (_scrubPositionMs ??
-                                          position.inMilliseconds.toDouble())
-                                      .clamp(0.0, totalMs > 0 ? totalMs : 1.0);
-                              final bool isScrubbing = _scrubPositionMs != null;
-                              final double progressFraction = totalMs > 0
-                                  ? (currentMs / totalMs).clamp(0.0, 1.0)
+                          _NowPlayingScrubberLeaf(
+                            totalMs: totalMs,
+                            glowPrimary: glowPrimary,
+                            scrubPositionMs: _scrubPositionMs,
+                            scrubPrecision: _scrubPrecision,
+                            showRemainingTime: _showRemainingTime,
+                            hasSleepTimer: snapshot.hasSleepTimer,
+                            sleepTimerEndOfTrack: snapshot.sleepTimerEndOfTrack,
+                            sleepTimerRemaining: snapshot.sleepTimerRemaining,
+                            onPointerDownDy: (double dy) {
+                              _scrubStartGlobalDy = dy;
+                              _scrubPrecision.value = 1.0;
+                            },
+                            onPointerMoveDy: (double dy) {
+                              final double? startDy = _scrubStartGlobalDy;
+                              if (startDy == null) {
+                                return;
+                              }
+                              final double delta = (dy - startDy).abs();
+                              final double nextScale = delta > 90
+                                  ? 0.25
+                                  : (delta > 45 ? 0.5 : 1.0);
+                              if (nextScale != _scrubPrecision.value) {
+                                _scrubPrecision.value = nextScale;
+                              }
+                            },
+                            onPointerUp: () {
+                              _scrubStartGlobalDy = null;
+                              _lastRawSliderValue = null;
+                              _scrubPrecision.value = 1.0;
+                            },
+                            onScrubChanged: (double value, double fallbackMs) {
+                              final double base =
+                                  _scrubPositionMs.value ?? fallbackMs;
+                              final double precision = _scrubPrecision.value;
+                              final double delta = _lastRawSliderValue != null
+                                  ? (value - _lastRawSliderValue!) * precision
                                   : 0.0;
-
-                              return Column(
-                                children: <Widget>[
-                                  SizedBox(
-                                    height: 28,
-                                    child: Stack(
-                                      alignment: Alignment.center,
-                                      children: <Widget>[
-                                        Padding(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                          ),
-                                          child: AnimatedContainer(
-                                            duration: const Duration(
-                                              milliseconds: 140,
-                                            ),
-                                            height: isScrubbing ? 8.0 : 4.0,
-                                            width: double.infinity,
-                                            clipBehavior: Clip.antiAlias,
-                                            decoration: BoxDecoration(
-                                              borderRadius:
-                                                  BorderRadius.circular(999),
-                                              color: Colors.white.withValues(
-                                                alpha: 0.22,
-                                              ),
-                                            ),
-                                            child: FractionallySizedBox(
-                                              alignment: Alignment.centerLeft,
-                                              widthFactor: progressFraction,
-                                              child: DecoratedBox(
-                                                decoration: BoxDecoration(
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                        999,
-                                                      ),
-                                                  color: Colors.white,
-                                                  boxShadow: isScrubbing
-                                                      ? <BoxShadow>[
-                                                          BoxShadow(
-                                                            color: glowPrimary
-                                                                .withValues(
-                                                                  alpha: 0.70,
-                                                                ),
-                                                            blurRadius: 10,
-                                                          ),
-                                                        ]
-                                                      : null,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        Listener(
-                                          behavior: HitTestBehavior.translucent,
-                                          onPointerDown: (PointerDownEvent ev) {
-                                            _scrubStartGlobalDy =
-                                                ev.position.dy;
-                                            _scrubPrecision = 1.0;
-                                          },
-                                          onPointerMove: (PointerMoveEvent ev) {
-                                            final double? startDy =
-                                                _scrubStartGlobalDy;
-                                            if (startDy == null) {
-                                              return;
-                                            }
-                                            final double dy =
-                                                (ev.position.dy - startDy)
-                                                    .abs();
-                                            final double nextScale = dy > 90
-                                                ? 0.25
-                                                : (dy > 45 ? 0.5 : 1.0);
-                                            if (nextScale != _scrubPrecision) {
-                                              setState(() {
-                                                _scrubPrecision = nextScale;
-                                              });
-                                            }
-                                          },
-                                          onPointerUp: (_) {
-                                            _scrubStartGlobalDy = null;
-                                            _lastRawSliderValue = null;
-                                            _scrubPrecision = 1.0;
-                                          },
-                                          child: SliderTheme(
-                                            data: SliderTheme.of(context)
-                                                .copyWith(
-                                                  activeTrackColor:
-                                                      Colors.transparent,
-                                                  inactiveTrackColor:
-                                                      Colors.transparent,
-                                                  thumbShape:
-                                                      SliderComponentShape
-                                                          .noThumb,
-                                                  overlayShape:
-                                                      SliderComponentShape
-                                                          .noOverlay,
-                                                ),
-                                            child: Slider(
-                                              value: totalMs > 0
-                                                  ? currentMs
-                                                  : 0.0,
-                                              min: 0.0,
-                                              max: totalMs > 0 ? totalMs : 1.0,
-                                              onChanged: totalMs > 0
-                                                  ? (double value) {
-                                                      final double base =
-                                                          _scrubPositionMs ??
-                                                          currentMs;
-                                                      final double delta =
-                                                          _lastRawSliderValue !=
-                                                              null
-                                                          ? (value -
-                                                                    _lastRawSliderValue!) *
-                                                                _scrubPrecision
-                                                          : 0.0;
-                                                      _lastRawSliderValue =
-                                                          value;
-                                                      final double nextVal =
-                                                          _scrubPrecision < 1.0
-                                                          ? (base + delta)
-                                                                .clamp(
-                                                                  0.0,
-                                                                  totalMs,
-                                                                )
-                                                          : value;
-                                                      setState(() {
-                                                        _scrubPositionMs =
-                                                            nextVal;
-                                                      });
-                                                    }
-                                                  : null,
-                                              onChangeEnd: totalMs > 0
-                                                  ? (double value) {
-                                                      final double commitMs =
-                                                          (_scrubPositionMs ??
-                                                                  value)
-                                                              .clamp(
-                                                                0.0,
-                                                                totalMs,
-                                                              );
-                                                      HapticFeedback.selectionClick();
-                                                      _scrubStartGlobalDy =
-                                                          null;
-                                                      _lastRawSliderValue =
-                                                          null;
-                                                      setState(() {
-                                                        _scrubPrecision = 1.0;
-                                                        _scrubPositionMs = null;
-                                                      });
-                                                      controller.seek(
-                                                        Duration(
-                                                          milliseconds: commitMs
-                                                              .round(),
-                                                        ),
-                                                      );
-                                                    }
-                                                  : null,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: <Widget>[
-                                        Text(
-                                          formatTrackDuration(
-                                            Duration(
-                                              milliseconds: currentMs.round(),
-                                            ),
-                                          ),
-                                          style: const TextStyle(
-                                            color: AuroraColors.mutedSlate,
-                                            fontSize: 12,
-                                            fontFeatures:
-                                                tabularNumericFeatures,
-                                          ),
-                                        ),
-                                        if (isScrubbing &&
-                                            _scrubPrecision < 1.0)
-                                          Text(
-                                            '${_scrubPrecision == 0.5 ? 'Half' : 'Fine'}-speed scrub',
-                                            style: const TextStyle(
-                                              color: AuroraColors.studioWhite,
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          )
-                                        else if (snapshot.hasSleepTimer)
-                                          Flexible(
-                                            child: Padding(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 6,
-                                                  ),
-                                              child: Text(
-                                                snapshot.sleepTimerEndOfTrack
-                                                    ? 'Sleep: End of Track'
-                                                    : 'Sleep: ${formatTrackDuration(snapshot.sleepTimerRemaining)}',
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                textAlign: TextAlign.center,
-                                                style: const TextStyle(
-                                                  color: AuroraColors.coolGrey,
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  fontFeatures:
-                                                      tabularNumericFeatures,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        GestureDetector(
-                                          onTap: () {
-                                            HapticFeedback.selectionClick();
-                                            setState(() {
-                                              _showRemainingTime =
-                                                  !_showRemainingTime;
-                                            });
-                                          },
-                                          child: Text(
-                                            totalMs > 0
-                                                ? (_showRemainingTime
-                                                      ? '-${formatTrackDuration(Duration(milliseconds: (totalMs - currentMs).clamp(0, totalMs).round()))}'
-                                                      : formatTrackDuration(
-                                                          Duration(
-                                                            milliseconds:
-                                                                totalMs.round(),
-                                                          ),
-                                                        ))
-                                                : '0:00',
-                                            style: const TextStyle(
-                                              color: AuroraColors.mutedSlate,
-                                              fontSize: 12,
-                                              fontFeatures:
-                                                  tabularNumericFeatures,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                              _lastRawSliderValue = value;
+                              final double nextVal = precision < 1.0
+                                  ? (base + delta).clamp(0.0, totalMs)
+                                  : value;
+                              _scrubPositionMs.value = nextVal;
+                            },
+                            onScrubEnd: (double value) {
+                              final double commitMs =
+                                  (_scrubPositionMs.value ?? value).clamp(
+                                    0.0,
+                                    totalMs,
+                                  );
+                              HapticFeedback.selectionClick();
+                              _scrubStartGlobalDy = null;
+                              _lastRawSliderValue = null;
+                              _scrubPrecision.value = 1.0;
+                              _scrubPositionMs.value = null;
+                              controller.seek(
+                                Duration(milliseconds: commitMs.round()),
                               );
+                            },
+                            onToggleRemainingTime: () {
+                              HapticFeedback.selectionClick();
+                              setState(() {
+                                _showRemainingTime = !_showRemainingTime;
+                              });
                             },
                           ),
                           const SizedBox(height: 14),
@@ -2182,6 +2217,208 @@ class _BelowFoldDiscoverySection extends ConsumerWidget {
                     ),
                   );
                 },
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Isolated scrubber leaf widget so playback `position` ticks and interactive
+/// scrubber drag updates never rebuild the [NowPlayingScreen] backdrop or
+/// artwork.
+class _NowPlayingScrubberLeaf extends ConsumerWidget {
+  const _NowPlayingScrubberLeaf({
+    required this.totalMs,
+    required this.glowPrimary,
+    required this.scrubPositionMs,
+    required this.scrubPrecision,
+    required this.showRemainingTime,
+    required this.hasSleepTimer,
+    required this.sleepTimerEndOfTrack,
+    required this.sleepTimerRemaining,
+    required this.onPointerDownDy,
+    required this.onPointerMoveDy,
+    required this.onPointerUp,
+    required this.onScrubChanged,
+    required this.onScrubEnd,
+    required this.onToggleRemainingTime,
+  });
+
+  final double totalMs;
+  final Color glowPrimary;
+  final ValueNotifier<double?> scrubPositionMs;
+  final ValueNotifier<double> scrubPrecision;
+  final bool showRemainingTime;
+  final bool hasSleepTimer;
+  final bool sleepTimerEndOfTrack;
+  final Duration? sleepTimerRemaining;
+  final ValueChanged<double> onPointerDownDy;
+  final ValueChanged<double> onPointerMoveDy;
+  final VoidCallback onPointerUp;
+  final void Function(double value, double fallbackMs) onScrubChanged;
+  final ValueChanged<double> onScrubEnd;
+  final VoidCallback onToggleRemainingTime;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final Duration position = ref.watch(
+      playbackControllerProvider.select((s) => s.position),
+    );
+
+    return ValueListenableBuilder<double?>(
+      valueListenable: scrubPositionMs,
+      builder: (BuildContext context, double? scrubMs, _) {
+        final double currentMs =
+            (scrubMs ?? position.inMilliseconds.toDouble()).clamp(
+              0.0,
+              totalMs > 0 ? totalMs : 1.0,
+            );
+        final bool isScrubbing = scrubMs != null;
+        final double progressFraction = totalMs > 0
+            ? (currentMs / totalMs).clamp(0.0, 1.0)
+            : 0.0;
+
+        return Column(
+          children: <Widget>[
+            SizedBox(
+              height: 28,
+              child: Stack(
+                alignment: Alignment.center,
+                children: <Widget>[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 140),
+                      height: isScrubbing ? 8.0 : 4.0,
+                      width: double.infinity,
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(999),
+                        color: Colors.white.withValues(alpha: 0.22),
+                      ),
+                      child: FractionallySizedBox(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: progressFraction,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(999),
+                            color: Colors.white,
+                            boxShadow: isScrubbing
+                                ? <BoxShadow>[
+                                    BoxShadow(
+                                      color: glowPrimary.withValues(
+                                        alpha: 0.70,
+                                      ),
+                                      blurRadius: 10,
+                                    ),
+                                  ]
+                                : null,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  Listener(
+                    behavior: HitTestBehavior.translucent,
+                    onPointerDown: (PointerDownEvent ev) =>
+                        onPointerDownDy(ev.position.dy),
+                    onPointerMove: (PointerMoveEvent ev) =>
+                        onPointerMoveDy(ev.position.dy),
+                    onPointerUp: (_) => onPointerUp(),
+                    child: SliderTheme(
+                      data: SliderTheme.of(context).copyWith(
+                        activeTrackColor: Colors.transparent,
+                        inactiveTrackColor: Colors.transparent,
+                        thumbShape: SliderComponentShape.noThumb,
+                        overlayShape: SliderComponentShape.noOverlay,
+                      ),
+                      child: Slider(
+                        value: totalMs > 0 ? currentMs : 0.0,
+                        min: 0.0,
+                        max: totalMs > 0 ? totalMs : 1.0,
+                        onChanged: totalMs > 0
+                            ? (double value) => onScrubChanged(value, currentMs)
+                            : null,
+                        onChangeEnd: totalMs > 0 ? onScrubEnd : null,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: <Widget>[
+                  Text(
+                    formatTrackDuration(
+                      Duration(milliseconds: currentMs.round()),
+                    ),
+                    style: const TextStyle(
+                      color: AuroraColors.mutedSlate,
+                      fontSize: 12,
+                      fontFeatures: tabularNumericFeatures,
+                    ),
+                  ),
+                  ValueListenableBuilder<double>(
+                    valueListenable: scrubPrecision,
+                    builder: (BuildContext context, double precision, _) {
+                      if (isScrubbing && precision < 1.0) {
+                        return Text(
+                          '${precision == 0.5 ? 'Half' : 'Fine'}-speed scrub',
+                          style: const TextStyle(
+                            color: AuroraColors.studioWhite,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        );
+                      }
+                      if (hasSleepTimer) {
+                        return Flexible(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: Text(
+                              sleepTimerEndOfTrack
+                                  ? 'Sleep: End of Track'
+                                  : 'Sleep: ${formatTrackDuration(sleepTimerRemaining)}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: AuroraColors.coolGrey,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: tabularNumericFeatures,
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+                      return const SizedBox.shrink();
+                    },
+                  ),
+                  GestureDetector(
+                    onTap: onToggleRemainingTime,
+                    child: Text(
+                      totalMs > 0
+                          ? (showRemainingTime
+                                ? '-${formatTrackDuration(Duration(milliseconds: (totalMs - currentMs).clamp(0, totalMs).round()))}'
+                                : formatTrackDuration(
+                                    Duration(milliseconds: totalMs.round()),
+                                  ))
+                          : '0:00',
+                      style: const TextStyle(
+                        color: AuroraColors.mutedSlate,
+                        fontSize: 12,
+                        fontFeatures: tabularNumericFeatures,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ],

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:drift/drift.dart' hide isNull;
+import 'package:drift/drift.dart' hide isNull, Column;
 import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:flute/audio/flute_audio_handler.dart';
 import 'package:flute/audio/audio_player_adapter.dart';
+import 'package:flute/audio/playable_track.dart';
 import 'package:flute/audio/playback_providers.dart';
 import 'package:flute/audio/queue_manager.dart';
 import 'package:flute/audio/stream_source_resolver.dart';
@@ -19,9 +20,10 @@ import 'package:flute/core/database/library_repository.dart';
 import 'package:flute/core/network/connectivity_service.dart';
 import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/core/providers/connectivity_providers.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
 import 'package:flute/features/player/presentation/mini_player_bar.dart';
-import 'package:flute/main.dart';
+import 'package:flute/features/search/presentation/paste_link_dialog.dart';
+import 'package:flute/online_music/online_music_models.dart';
+import 'package:flute/online_music/online_music_provider.dart';
 import 'package:flute/stream_links/stream_link_models.dart';
 import 'package:flute/stream_links/stream_link_resolver.dart';
 
@@ -151,12 +153,6 @@ class _Phase7CloudProvider implements CloudStorageProvider {
     remoteFiles.add(created);
     return created;
   }
-}
-
-class _EmptyFilePicker implements AudioFilePicker {
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async =>
-      const <CloudUploadRequest>[];
 }
 
 class _FakeYouTubeLinkResolver implements StreamLinkResolver {
@@ -331,9 +327,68 @@ class _StubPlayerAdapter implements AudioPlayerAdapter {
   }
 }
 
+class _StubOnlineMusic implements OnlineMusicProvider {
+  @override
+  String get providerId => 'youtube';
+  @override
+  void clearCache() {}
+  @override
+  Future<PastedLinkResolution> resolvePastedLink(String rawUrl) async =>
+      const PastedSingleTrackLink(
+        OnlineTrackResult(
+          providerId: 'youtube',
+          remoteId: 'dQw4w9WgXcQ',
+          title: 'Aurora Synth Live',
+          artist: 'Live Stage',
+          durationMs: 210000,
+          encryptedMediaUrl: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        ),
+      );
+  @override
+  Future<List<String>> fetchAutocompleteSuggestions(String query) async =>
+      const <String>[];
+  @override
+  Future<List<OnlineTrackResult>> findAlternateSources(
+    OnlineTrackResult seed, {
+    Duration durationTolerance = const Duration(seconds: 15),
+  }) async => const <OnlineTrackResult>[];
+  @override
+  Future<List<Uri>> resolveAudioCandidates(
+    String encryptedMediaUrl,
+    AudioQualityMode quality, {
+    String? sourceProvider,
+  }) async => const <Uri>[];
+  @override
+  Future<Uri> resolveAudioStream(
+    String encryptedMediaUrl,
+    AudioQualityMode quality, {
+    String? sourceProvider,
+  }) async => Uri.parse('https://example.com/a.mp4');
+  @override
+  Future<ResolvedAudioStream> resolvePlayableStream(
+    String streamToken,
+    AudioQualityMode quality, {
+    String? sourceProvider,
+    int retryStep = 0,
+    bool forceRefresh = false,
+  }) async => ResolvedAudioStream(streamUri: Uri.parse('https://example.com/a.mp4'));
+  @override
+  Future<OnlineSearchPage> searchSongs(
+    String query, {
+    int page = 1,
+    int limit = 30,
+    OnlineSearchSourceFilter sourceFilter = OnlineSearchSourceFilter.all,
+  }) async => const OnlineSearchPage(
+        items: <OnlineTrackResult>[],
+        page: 1,
+        hasMore: false,
+        total: 0,
+      );
+}
+
 void main() {
   testWidgets(
-    'LibraryScreen removes Paste YouTube Link button while still playing, renaming, and removing legacy youtube rows without Drive API calls',
+    'Paste Link dialog replaces Save to Library with Favorite, Add to Playlist, and Play Now while legacy youtube rows still stream without Drive API calls',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1.0;
@@ -370,7 +425,7 @@ void main() {
       );
 
       // Seed a legacy `'youtube'` row to verify backward compatibility after UI cleanup.
-      await db
+      final int legacyId = await db
           .into(db.tracks)
           .insert(
             TracksCompanion(
@@ -395,6 +450,15 @@ void main() {
         queueManager: QueueManager(),
         onTrackStarted: (track) => libRepo.recordTrackPlayed(track.trackId),
       );
+      final Track legacyTrack = (await libRepo.getTrackById(legacyId))!;
+      await handler.playTracks(<PlayableTrack>[
+        PlayableTrack.fromTrack(legacyTrack),
+      ]);
+      expect(ytResolver.streamResolutions, 1);
+      expect(
+        player.lastLoadedUri.toString(),
+        contains('audio-only.googlevideo.com'),
+      );
 
       await tester.pumpWidget(
         ProviderScope(
@@ -402,99 +466,60 @@ void main() {
             appDatabaseProvider.overrideWithValue(db),
             cloudProviderRegistryProvider.overrideWithValue(cloudRegistry),
             streamLinkResolverRegistryProvider.overrideWithValue(linkRegistry),
+            onlineMusicProvider.overrideWithValue(_StubOnlineMusic()),
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWith((Ref ref) {
               ref.onDispose(handler.dispose);
               return handler;
             }),
           ],
-          child: const FluteApp(),
+          child: MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: <Widget>[
+                  Builder(
+                    builder: (BuildContext context) => ElevatedButton(
+                      onPressed: () =>
+                          showPasteAnyLinkDialog(context, account: account),
+                      child: const Text('Open Paste'),
+                    ),
+                  ),
+                  const MiniPlayerBar(),
+                ],
+              ),
+            ),
+          ),
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Library'));
+
+      await tester.tap(find.text('Open Paste'));
       await tester.pumpAndSettle();
-
-      // 1. Verify Paste YouTube Link button is removed from Library UI
-      expect(find.text('Paste YouTube Link'), findsNothing);
-      expect(find.text('Aurora Synth Live'), findsOneWidget);
-      expect(find.byTooltip('YouTube Audio Link'), findsOneWidget);
-
-      // 2. Play legacy YouTube track -> still resolves via StreamLinkResolver
-      await tester.tap(find.text('Aurora Synth Live'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 1900)),
-      );
-      await tester.pump();
-      expect(ytResolver.streamResolutions, 1);
-      expect(
-        player.lastLoadedUri.toString(),
-        contains('audio-only.googlevideo.com'),
-      );
-
-      await tester.tap(find.byType(MiniPlayerBar));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump();
-      expect(find.text('YouTube • Online Audio'), findsNothing);
-      expect(find.text('Aurora Synth Live'), findsWidgets);
-      await tester.tap(find.byTooltip('Close'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      await tester.pump();
-
-      // 3. Rename legacy YouTube track locally without calling Drive API
-      final Finder ytRow = find.ancestor(
-        of: find.descendant(
-          of: find.byType(RefreshIndicator),
-          matching: find.text('Aurora Synth Live'),
-        ),
-        matching: find.byType(Dismissible),
-      );
-      await tester.tap(
-        find.descendant(of: ytRow, matching: find.byTooltip('Track options')),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.tap(find.text('Rename Song'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.enterText(find.byType(TextField).last, 'Aurora Live Cut');
-      await tester.tap(find.text('Save'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(cloud.renamed, isEmpty);
-
-      // 4. Remove legacy YouTube track locally without calling Drive deleteFile
-      final Finder renamedRow = find.ancestor(
-        of: find.descendant(
-          of: find.byType(RefreshIndicator),
-          matching: find.text('Aurora Live Cut'),
-        ),
-        matching: find.byType(Dismissible),
-      );
-      await tester.tap(
+      await tester.enterText(
         find.descendant(
-          of: renamedRow,
-          matching: find.byTooltip('Track options'),
+          of: find.byType(AlertDialog),
+          matching: find.byType(TextField),
         ),
+        'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
       );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.tap(find.text('Remove from Library'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.tap(find.text('Remove'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(cloud.deletedIds, isEmpty);
-      expect(find.text('Aurora Live Cut'), findsNothing);
+      await tester.tap(find.text('Open Link'));
+      await tester.pumpAndSettle();
 
+      expect(find.text('Save to Library'), findsNothing);
+      expect(find.text('Favorite'), findsOneWidget);
+      expect(find.text('Add to Playlist'), findsOneWidget);
+      expect(find.text('Play Now'), findsOneWidget);
+
+      await tester.tap(find.text('Favorite'));
+      await tester.pumpAndSettle();
+      final List<Track> favorites = await tester.runAsync(
+        () => libRepo.watchFavoriteTracks(account.id).first,
+      ) ?? const <Track>[];
+      expect(favorites.map((Track t) => t.title), contains('Aurora Synth Live'));
+      expect(cloud.renamed, isEmpty);
+      expect(cloud.deletedIds, isEmpty);
       expect(tester.takeException(), isNull);
     },
   );

@@ -14,6 +14,7 @@ import '../../../core/widgets/aurora_glass.dart';
 import '../../../core/widgets/online_track_artwork.dart';
 import '../../../core/widgets/shimmer_skeleton.dart';
 import '../../../core/widgets/top_floating_pill.dart';
+import '../../settings/presentation/settings_screen.dart';
 import 'playlist_detail_screen.dart';
 import 'playlist_providers.dart';
 import 'smart_playlist_detail_screen.dart';
@@ -77,16 +78,33 @@ class PlaylistsScreen extends ConsumerWidget {
                   ],
                 ),
                 const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: AuroraIconCapsule(
-                    tooltip: 'Import Playlist (Spotify / YouTube / Text)',
-                    icon: FluteIcons.fileDownload,
-                    iconColor: AuroraColors.crispLight,
-                    size: 38,
-                    iconSize: 20,
-                    onPressed: () => _importPlaylistDialog(context, ref),
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: <Widget>[
+                    AuroraIconCapsule(
+                      tooltip: 'Import Playlist (Spotify / YouTube / Text)',
+                      icon: FluteIcons.fileDownload,
+                      iconColor: AuroraColors.crispLight,
+                      size: 38,
+                      iconSize: 20,
+                      onPressed: () => _importPlaylistDialog(context, ref),
+                    ),
+                    const SizedBox(width: 8),
+                    AuroraIconCapsule(
+                      tooltip: 'Account & Settings',
+                      icon: FluteIcons.user,
+                      iconColor: AuroraColors.crispLight,
+                      size: 38,
+                      iconSize: 20,
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => SettingsScreen(account: account),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -566,7 +584,7 @@ class PlaylistsScreen extends ConsumerWidget {
         backgroundColor: Theme.of(dialogContext).colorScheme.surface,
         title: Text("Delete '${playlist.name}'?"),
         content: const Text(
-          'This removes the playlist and its song order. Uploaded Drive MP3s remain safe in Library and Drive.',
+          'This removes the playlist and its song order. Saved tracks stay in your account backup.',
         ),
         actions: <Widget>[
           TextButton(

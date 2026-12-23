@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import '../../../audio/playable_track.dart';
 import '../../../audio/playback_providers.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../core/security/secure_storage_service.dart';
 import '../../../core/services/native_device_features.dart';
 import '../../../core/theme/artwork_accent_extractor.dart';
 import '../../../core/theme/aurora_colors.dart';
@@ -20,7 +22,136 @@ import '../../../core/widgets/duration_formatter.dart';
 import '../../../core/widgets/online_track_artwork.dart';
 import '../../../core/widgets/top_floating_pill.dart';
 import '../../../online_music/online_music.dart';
-import '../../library/presentation/library_providers.dart';
+
+/// Builds a normalized per-song identifier (`title|artist`) for persisting
+/// lyrics sync offsets cleanly across playback sessions and sources.
+String lyricsSongSyncKey({required String title, String? artist}) {
+  final String cleanTitle = LrclibLyricsService.sanitizeTitleForLyrics(
+    title,
+  ).toLowerCase();
+  final String cleanArtist = LrclibLyricsService.sanitizeArtistForLyrics(
+    artist,
+  ).toLowerCase();
+  return '$cleanTitle|$cleanArtist';
+}
+
+/// Formats a millisecond offset (e.g. `500`, `-1000`) cleanly for display.
+String formatLyricsOffsetSeconds(int offsetMs) {
+  if (offsetMs == 0) {
+    return '0.0s';
+  }
+  final double seconds = offsetMs / 1000.0;
+  final String sign = seconds > 0 ? '+' : '';
+  return '$sign${seconds.toStringAsFixed(1)}s';
+}
+
+/// Resolves the effective duration in milliseconds for lyrics lookup so
+/// missing (`<= 0`) or stale (`> 2s` diff from actual loaded audio) durations
+/// trigger a clean single re-evaluation once the stream reports real duration.
+int? resolveEffectiveLyricsDurationMs({
+  required PlayableTrack track,
+  required Duration? loadedDuration,
+  required bool isCurrentTrack,
+}) {
+  final int? metaMs = (track.durationMs != null && track.durationMs! > 0)
+      ? track.durationMs
+      : null;
+  final int? actualMs =
+      (isCurrentTrack &&
+          loadedDuration != null &&
+          loadedDuration.inMilliseconds > 0)
+      ? loadedDuration.inMilliseconds
+      : null;
+  if (actualMs == null) {
+    return metaMs;
+  }
+  if (metaMs == null || (actualMs - metaMs).abs() > 2000) {
+    return (actualMs / 1000).round() * 1000;
+  }
+  return metaMs;
+}
+
+/// Persists clamped per-song lyrics sync offsets (`-15.0s..+15.0s`) keyed by
+/// normalized `title|artist` without requiring Drift schema changes.
+class LyricsSyncOffsetController extends Notifier<Map<String, int>> {
+  static const String _storageKey = 'flute_lyrics_sync_offsets_v1';
+  static const int minOffsetMs = -15000;
+  static const int maxOffsetMs = 15000;
+  static const int _maxEntries = 200;
+
+  @override
+  Map<String, int> build() {
+    final SecureStorageService storage = ref.watch(
+      secureStorageServiceProvider,
+    );
+    Future<void>.microtask(() async {
+      try {
+        final String? raw = await storage.read(key: _storageKey);
+        if (!ref.mounted || raw == null || raw.trim().isEmpty) {
+          return;
+        }
+        final Object? decoded = jsonDecode(raw);
+        if (decoded is! Map<String, dynamic>) {
+          return;
+        }
+        final Map<String, int> hydrated = <String, int>{};
+        for (final MapEntry<String, dynamic> entry in decoded.entries) {
+          if (entry.value is num) {
+            final int clamped = (entry.value as num).round().clamp(
+              minOffsetMs,
+              maxOffsetMs,
+            );
+            if (clamped != 0) {
+              hydrated[entry.key] = clamped;
+            }
+          }
+        }
+        if (hydrated.isNotEmpty) {
+          // Preserve any in-memory adjustments made prior to hydration.
+          state = <String, int>{...hydrated, ...state};
+        }
+      } catch (_) {}
+    });
+    return <String, int>{};
+  }
+
+  /// Shifts [songKey]'s sync offset by [deltaMs], clamped to `-15.0s..+15.0s`.
+  Future<void> nudge(String songKey, int deltaMs) async {
+    final int current = state[songKey] ?? 0;
+    final int next = (current + deltaMs).clamp(minOffsetMs, maxOffsetMs);
+    if (next == current) {
+      return;
+    }
+    await _setOffset(songKey, next);
+  }
+
+  /// Resets [songKey]'s sync offset to `0ms`.
+  Future<void> reset(String songKey) => _setOffset(songKey, 0);
+
+  Future<void> _setOffset(String songKey, int offsetMs) async {
+    final Map<String, int> updated = Map<String, int>.from(state);
+    updated.remove(songKey);
+    if (offsetMs != 0) {
+      updated[songKey] = offsetMs.clamp(minOffsetMs, maxOffsetMs);
+    }
+    while (updated.length > _maxEntries) {
+      updated.remove(updated.keys.first);
+    }
+    state = Map<String, int>.unmodifiable(updated);
+    try {
+      await ref
+          .read(secureStorageServiceProvider)
+          .write(key: _storageKey, value: jsonEncode(updated));
+    } catch (_) {}
+  }
+}
+
+/// Provides persisted per-song lyrics sync offsets (`ms`) by song key.
+final NotifierProvider<LyricsSyncOffsetController, Map<String, int>>
+lyricsSyncOffsetProvider =
+    NotifierProvider<LyricsSyncOffsetController, Map<String, int>>(
+      LyricsSyncOffsetController.new,
+    );
 
 /// Immutable lookup key for [trackLyricsProvider].
 typedef LyricsLookupKey = ({
@@ -189,14 +320,16 @@ class _PeekableCinematicLyricsCardState
     final bool isCurrentTrack =
         current.track?.remoteFileId == widget.track.remoteFileId &&
         current.track?.trackId == widget.track.trackId;
-    final int? actualDurationMs = isCurrentTrack
-        ? current.duration?.inMilliseconds
-        : null;
+    final int? effectiveDurationMs = resolveEffectiveLyricsDurationMs(
+      track: widget.track,
+      loadedDuration: current.duration,
+      isCurrentTrack: isCurrentTrack,
+    );
     final AsyncValue<TrackLyricsResult> lyricsAsync = ref.watch(
       trackLyricsProvider((
         title: widget.track.title,
         artist: widget.track.artist,
-        durationMs: actualDurationMs ?? widget.track.durationMs,
+        durationMs: effectiveDurationMs,
         sourceUrl: widget.track.sourceUrl,
         remoteId: widget.track.remoteFileId,
       )),
@@ -398,7 +531,23 @@ class _PeekableCinematicLyricsCardState
                         final Duration pos = ref.watch(
                           playbackControllerProvider.select((s) => s.position),
                         );
-                        final int idx = result.activeLineIndexAt(pos);
+                        final String syncKey = lyricsSongSyncKey(
+                          title: widget.track.title,
+                          artist: widget.track.artist,
+                        );
+                        final int offsetMs = ref.watch(
+                          lyricsSyncOffsetProvider.select(
+                            (Map<String, int> map) => map[syncKey] ?? 0,
+                          ),
+                        );
+                        final int adjustedMs =
+                            (pos.inMilliseconds + offsetMs).clamp(
+                              0,
+                              0x7fffffff,
+                            );
+                        final int idx = result.activeLineIndexAt(
+                          Duration(milliseconds: adjustedMs),
+                        );
                         final int safeIdx = idx >= 0 ? idx : 0;
                         final String currentLine =
                             result.syncedLines[safeIdx].text;
@@ -510,6 +659,7 @@ class _FullScreenCinematicLyricsViewState
   String? _loadedTranslationLang;
   String? _customSearchTitle;
   String? _customSearchArtist;
+  bool _showSyncControls = false;
 
   @override
   void initState() {
@@ -522,6 +672,7 @@ class _FullScreenCinematicLyricsViewState
     if (track == null) {
       _syncedTrackKeyForState = null;
       _lastScrolledIndex = -1;
+      _showSyncControls = false;
       return;
     }
     final String key =
@@ -537,6 +688,7 @@ class _FullScreenCinematicLyricsViewState
     _loadedTranslationLang = null;
     _customSearchTitle = null;
     _customSearchArtist = null;
+    _showSyncControls = false;
   }
 
   Future<void> _editTitleAndRetry(PlayableTrack track) async {
@@ -764,12 +916,30 @@ class _FullScreenCinematicLyricsViewState
     );
     final PlayableTrack? track = snapshot.track ?? widget.initialTrack;
     _syncTrackResetIfNeeded(track);
-    final int? actualDurationMs =
+    final bool isCurrentTrack =
         track != null &&
-            snapshot.track?.trackId == track.trackId &&
-            snapshot.track?.remoteFileId == track.remoteFileId
-        ? snapshot.duration?.inMilliseconds
-        : null;
+        snapshot.track?.trackId == track.trackId &&
+        snapshot.track?.remoteFileId == track.remoteFileId;
+    final int? effectiveDurationMs = track == null
+        ? null
+        : resolveEffectiveLyricsDurationMs(
+            track: track,
+            loadedDuration: snapshot.duration,
+            isCurrentTrack: isCurrentTrack,
+          );
+    final String songKey = track == null
+        ? ''
+        : lyricsSongSyncKey(
+            title: _customSearchTitle ?? track.title,
+            artist: _customSearchArtist ?? track.artist,
+          );
+    final int syncOffsetMs = track == null
+        ? 0
+        : ref.watch(
+            lyricsSyncOffsetProvider.select(
+              (Map<String, int> map) => map[songKey] ?? 0,
+            ),
+          );
     final TrackLyricsResult? resolvedLyrics = track == null
         ? null
         : ref
@@ -777,7 +947,7 @@ class _FullScreenCinematicLyricsViewState
                 trackLyricsProvider((
                   title: _customSearchTitle ?? track.title,
                   artist: _customSearchArtist ?? track.artist,
-                  durationMs: actualDurationMs ?? track.durationMs,
+                  durationMs: effectiveDurationMs,
                   sourceUrl: track.sourceUrl,
                   remoteId: track.remoteFileId,
                 )),
@@ -860,7 +1030,9 @@ class _FullScreenCinematicLyricsViewState
                     track,
                     accent,
                     safePadding,
-                    actualDurationMs ?? track.durationMs,
+                    effectiveDurationMs,
+                    songKey,
+                    syncOffsetMs,
                   ),
           ),
 
@@ -878,104 +1050,275 @@ class _FullScreenCinematicLyricsViewState
             ),
           ),
 
-          // Minimal Top-Right `文A` Translate Pill (hidden on English lyrics)
-          if (track != null && showTranslateButton)
+          // Top-Right Monochrome Sync & Optional Translation Pills
+          if (track != null &&
+              ((resolvedLyrics?.hasSynced ?? false) || showTranslateButton))
             Positioned(
               top: safePadding.top + 12,
               right: 14,
-              child: Material(
-                color: _isTranslated
-                    ? AuroraColors.studioWhite
-                    : Colors.black.withValues(alpha: 0.35),
-                borderRadius: BorderRadius.circular(999),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(999),
-                  onTap: () => _toggleTranslate(track, resolvedLyrics),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 7,
-                    ),
-                    child: _isTranslating
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: MediaQuery.sizeOf(context).width - 76,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (resolvedLyrics?.hasSynced ?? false)
+                      Material(
+                        key: const ValueKey<String>('lyrics-sync-toggle'),
+                        color: (_showSyncControls || syncOffsetMs != 0)
+                            ? AuroraColors.studioWhite
+                            : Colors.black.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(999),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(
+                              () => _showSyncControls = !_showSyncControls,
+                            );
+                          },
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 7,
                             ),
-                          )
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                '文A',
-                                style: TextStyle(
-                                  color: _isTranslated
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Icon(
+                                  Icons.tune_rounded,
+                                  size: 13.5,
+                                  color: (_showSyncControls || syncOffsetMs != 0)
                                       ? AuroraColors.midnightInk
                                       : Colors.white,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12.5,
                                 ),
-                              ),
-                              if (_isTranslated) ...<Widget>[
                                 const SizedBox(width: 5),
-                                PopupMenuButton<String>(
-                                  tooltip: 'Translation Language',
-                                  padding: EdgeInsets.zero,
-                                  color: AuroraColors.frostedGlassElevated,
-                                  onSelected: (String code) async {
-                                    await ref
-                                        .read(
-                                          playbackPreferencesProvider.notifier,
-                                        )
-                                        .setLyricsTranslationLang(code);
-                                    if (mounted) {
-                                      await _toggleTranslate(
-                                        track,
-                                        resolvedLyrics,
-                                        overrideTargetLang: code,
-                                      );
-                                    }
-                                  },
-                                  itemBuilder: (_) =>
-                                      _lyricsTranslationLanguages
-                                          .map(
-                                            (lang) => PopupMenuItem<String>(
-                                              value: lang.code,
-                                              child: Row(
-                                                children: <Widget>[
-                                                  Icon(
-                                                    selectedLang == lang.code
-                                                        ? FluteIcons.done
-                                                        : FluteIcons.circle,
-                                                    size: 15,
-                                                    color:
-                                                        selectedLang ==
-                                                            lang.code
-                                                        ? AuroraColors
-                                                              .statusEmerald
-                                                        : Colors.transparent,
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Text(lang.label),
-                                                ],
-                                              ),
-                                            ),
-                                          )
-                                          .toList(growable: false),
-                                  child: Text(
-                                    selectedLang.toUpperCase(),
-                                    style: const TextStyle(
-                                      color: AuroraColors.midnightInk,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 11,
-                                    ),
+                                Text(
+                                  syncOffsetMs == 0
+                                      ? 'Sync'
+                                      : 'Sync ${formatLyricsOffsetSeconds(syncOffsetMs)}',
+                                  style: TextStyle(
+                                    color:
+                                        (_showSyncControls || syncOffsetMs != 0)
+                                        ? AuroraColors.midnightInk
+                                        : Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                    fontFeatures: tabularNumericFeatures,
                                   ),
                                 ),
                               ],
-                            ],
+                            ),
                           ),
+                        ),
+                      ),
+                    if ((resolvedLyrics?.hasSynced ?? false) &&
+                        showTranslateButton)
+                      const SizedBox(width: 8),
+                    if (showTranslateButton)
+                      Material(
+                        color: _isTranslated
+                            ? AuroraColors.studioWhite
+                            : Colors.black.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(999),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(999),
+                          onTap: () => _toggleTranslate(track, resolvedLyrics),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 7,
+                            ),
+                            child: _isTranslating
+                                ? const SizedBox(
+                                    width: 14,
+                                    height: 14,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: <Widget>[
+                                      Text(
+                                        '文A',
+                                        style: TextStyle(
+                                          color: _isTranslated
+                                              ? AuroraColors.midnightInk
+                                              : Colors.white,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 12.5,
+                                        ),
+                                      ),
+                                      if (_isTranslated) ...<Widget>[
+                                        const SizedBox(width: 5),
+                                        PopupMenuButton<String>(
+                                          tooltip: 'Translation Language',
+                                          padding: EdgeInsets.zero,
+                                          color:
+                                              AuroraColors.frostedGlassElevated,
+                                          onSelected: (String code) async {
+                                            await ref
+                                                .read(
+                                                  playbackPreferencesProvider
+                                                      .notifier,
+                                                )
+                                                .setLyricsTranslationLang(code);
+                                            if (mounted) {
+                                              await _toggleTranslate(
+                                                track,
+                                                resolvedLyrics,
+                                                overrideTargetLang: code,
+                                              );
+                                            }
+                                          },
+                                          itemBuilder: (_) =>
+                                              _lyricsTranslationLanguages
+                                                  .map(
+                                                    (lang) =>
+                                                        PopupMenuItem<String>(
+                                                          value: lang.code,
+                                                          child: Row(
+                                                            children: <Widget>[
+                                                              Icon(
+                                                                selectedLang ==
+                                                                        lang
+                                                                            .code
+                                                                    ? FluteIcons
+                                                                          .done
+                                                                    : FluteIcons
+                                                                          .circle,
+                                                                size: 15,
+                                                                color:
+                                                                    selectedLang ==
+                                                                        lang
+                                                                            .code
+                                                                    ? AuroraColors
+                                                                          .statusEmerald
+                                                                    : Colors
+                                                                          .transparent,
+                                                              ),
+                                                              const SizedBox(
+                                                                width: 8,
+                                                              ),
+                                                              Text(lang.label),
+                                                            ],
+                                                          ),
+                                                        ),
+                                                  )
+                                                  .toList(growable: false),
+                                          child: Text(
+                                            selectedLang.toUpperCase(),
+                                            style: const TextStyle(
+                                              color: AuroraColors.midnightInk,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 11,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+
+          // Compact Floating Sync Offset Nudge Bar (`-0.5s` / `+0.5s` / `Reset`)
+          if (track != null &&
+              _showSyncControls &&
+              (resolvedLyrics?.hasSynced ?? false))
+            Positioned(
+              top: safePadding.top + 56,
+              left: 16,
+              right: 16,
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Container(
+                    key: const ValueKey<String>('lyrics-sync-nudge-bar'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.black.withValues(alpha: 0.72),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.16),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        _SyncNudgeAction(
+                          label: '-0.5s',
+                          enabled:
+                              syncOffsetMs >
+                              LyricsSyncOffsetController.minOffsetMs,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            unawaited(
+                              ref
+                                  .read(lyricsSyncOffsetProvider.notifier)
+                                  .nudge(songKey, -500),
+                            );
+                          },
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          child: Text(
+                            formatLyricsOffsetSeconds(syncOffsetMs),
+                            key: const ValueKey<String>(
+                              'lyrics-sync-offset-label',
+                            ),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: tabularNumericFeatures,
+                            ),
+                          ),
+                        ),
+                        _SyncNudgeAction(
+                          label: '+0.5s',
+                          enabled:
+                              syncOffsetMs <
+                              LyricsSyncOffsetController.maxOffsetMs,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            unawaited(
+                              ref
+                                  .read(lyricsSyncOffsetProvider.notifier)
+                                  .nudge(songKey, 500),
+                            );
+                          },
+                        ),
+                        Container(
+                          width: 1,
+                          height: 16,
+                          margin: const EdgeInsets.symmetric(horizontal: 6),
+                          color: Colors.white.withValues(alpha: 0.18),
+                        ),
+                        _SyncNudgeAction(
+                          label: 'Reset',
+                          enabled: syncOffsetMs != 0,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            unawaited(
+                              ref
+                                  .read(lyricsSyncOffsetProvider.notifier)
+                                  .reset(songKey),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -1049,18 +1392,20 @@ class _FullScreenCinematicLyricsViewState
     PlayableTrack track,
     Color accent,
     EdgeInsets safePadding,
-    int? actualDurationMs,
+    int? effectiveDurationMs,
+    String songKey,
+    int syncOffsetMs,
   ) {
     final AsyncValue<TrackLyricsResult> lyricsAsync = ref.watch(
       trackLyricsProvider((
         title: _customSearchTitle ?? track.title,
         artist: _customSearchArtist ?? track.artist,
-        durationMs: actualDurationMs ?? track.durationMs,
+        durationMs: effectiveDurationMs,
         sourceUrl: track.sourceUrl,
         remoteId: track.remoteFileId,
       )),
     );
-    final double topInset = safePadding.top + 68;
+    final double topInset = safePadding.top + (_showSyncControls ? 104 : 68);
     final double bottomInset = safePadding.bottom + 124;
 
     return lyricsAsync.when(
@@ -1157,9 +1502,12 @@ class _FullScreenCinematicLyricsViewState
             final Duration position = ref.watch(
               playbackControllerProvider.select((s) => s.position),
             );
-            final int activeIndex = lyrics.activeLineIndexAt(
-              position.isNegative ? Duration.zero : position,
+            final int adjustedMs = (position.inMilliseconds + syncOffsetMs)
+                .clamp(0, 0x7fffffff);
+            final Duration adjustedPosition = Duration(
+              milliseconds: adjustedMs,
             );
+            final int activeIndex = lyrics.activeLineIndexAt(adjustedPosition);
             if (activeIndex >= 0 &&
                 !_isAutoScrollPaused &&
                 activeIndex != _lastScrolledIndex) {
@@ -1180,7 +1528,7 @@ class _FullScreenCinematicLyricsViewState
                 (lyrics.syncedLines[activeIndex + 1].timestamp -
                         lyrics.syncedLines[activeIndex].timestamp) >
                     const Duration(seconds: 6) &&
-                (position - lyrics.syncedLines[activeIndex].timestamp) >
+                (adjustedPosition - lyrics.syncedLines[activeIndex].timestamp) >
                     const Duration(seconds: 3);
 
             return Stack(
@@ -1252,9 +1600,23 @@ class _FullScreenCinematicLyricsViewState
                               onTap: () {
                                 HapticFeedback.selectionClick();
                                 _resumeAutoScrollNow();
+                                final int rawTargetMs =
+                                    line.timestamp.inMilliseconds - syncOffsetMs;
+                                final int maxSeekMs =
+                                    (effectiveDurationMs != null &&
+                                            effectiveDurationMs > 0)
+                                    ? effectiveDurationMs
+                                    : 0x7fffffff;
                                 ref
                                     .read(playbackControllerProvider.notifier)
-                                    .seek(line.timestamp);
+                                    .seek(
+                                      Duration(
+                                        milliseconds: rawTargetMs.clamp(
+                                          0,
+                                          maxSeekMs,
+                                        ),
+                                      ),
+                                    );
                               },
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(
@@ -1577,14 +1939,16 @@ class _SyncedLyricsPanelState extends ConsumerState<SyncedLyricsPanel> {
     final bool isCurrentTrack =
         current.track?.trackId == track.trackId &&
         current.track?.remoteFileId == track.remoteFileId;
-    final int? actualDurationMs = isCurrentTrack
-        ? current.duration?.inMilliseconds
-        : null;
+    final int? effectiveDurationMs = resolveEffectiveLyricsDurationMs(
+      track: track,
+      loadedDuration: current.duration,
+      isCurrentTrack: isCurrentTrack,
+    );
     final AsyncValue<TrackLyricsResult> lyricsAsync = ref.watch(
       trackLyricsProvider((
         title: track.title,
         artist: track.artist,
-        durationMs: actualDurationMs ?? track.durationMs,
+        durationMs: effectiveDurationMs,
         sourceUrl: track.sourceUrl,
         remoteId: track.remoteFileId,
       )),
@@ -1645,7 +2009,22 @@ class _SyncedLyricsPanelState extends ConsumerState<SyncedLyricsPanel> {
               final Duration position = ref.watch(
                 playbackControllerProvider.select((s) => s.position),
               );
-              final int activeIndex = lyrics.activeLineIndexAt(position);
+              final String syncKey = lyricsSongSyncKey(
+                title: track.title,
+                artist: track.artist,
+              );
+              final int offsetMs = ref.watch(
+                lyricsSyncOffsetProvider.select(
+                  (Map<String, int> map) => map[syncKey] ?? 0,
+                ),
+              );
+              final int adjustedMs = (position.inMilliseconds + offsetMs).clamp(
+                0,
+                0x7fffffff,
+              );
+              final int activeIndex = lyrics.activeLineIndexAt(
+                Duration(milliseconds: adjustedMs),
+              );
               if (activeIndex >= 0 &&
                   !_isPaused &&
                   activeIndex != _lastScrolledIndex) {
@@ -1696,9 +2075,15 @@ class _SyncedLyricsPanelState extends ConsumerState<SyncedLyricsPanel> {
                         onTap: () {
                           HapticFeedback.selectionClick();
                           _manualPausedUntil = null;
+                          final int rawTargetMs =
+                              line.timestamp.inMilliseconds - offsetMs;
                           ref
                               .read(playbackControllerProvider.notifier)
-                              .seek(line.timestamp);
+                              .seek(
+                                Duration(
+                                  milliseconds: rawTargetMs.clamp(0, 0x7fffffff),
+                                ),
+                              );
                         },
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -1763,6 +2148,40 @@ class _SyncedLyricsPanelState extends ConsumerState<SyncedLyricsPanel> {
         padding: EdgeInsets.zero,
         highlighted: true,
         child: child,
+      ),
+    );
+  }
+}
+
+class _SyncNudgeAction extends StatelessWidget {
+  const _SyncNudgeAction({
+    required this.label,
+    required this.enabled,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool enabled;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: enabled ? onTap : null,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: enabled
+                ? Colors.white
+                : Colors.white.withValues(alpha: 0.34),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            fontFeatures: tabularNumericFeatures,
+          ),
+        ),
       ),
     );
   }

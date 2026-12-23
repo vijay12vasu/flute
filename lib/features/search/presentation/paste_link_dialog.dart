@@ -36,7 +36,13 @@ Future<void> showPasteAnyLinkDialog(
 }
 
 /// Actions available after an Android media link is resolved.
-enum SharedLinkAction { importPlaylist, playNow, playNext, addToPlaylist }
+enum SharedLinkAction {
+  importPlaylist,
+  playNow,
+  playNext,
+  addToPlaylist,
+  addToFavorites,
+}
 
 /// Resolves a shared link with the same provider and storage flow as Paste Link.
 Future<void> performSharedLinkAction(
@@ -116,6 +122,19 @@ Future<void> performSharedLinkAction(
               tracks: <Track>[saved],
               cloudType: account.cloudType,
             );
+            return;
+          case SharedLinkAction.addToFavorites:
+            if (!saved.isFavorite) {
+              await ref.read(libraryRepositoryProvider).toggleFavorite(saved.id);
+            }
+            await triggerPlaylistBackupBestEffort(ref, account.cloudType);
+            if (context.mounted) {
+              showTopFloatingPill(
+                context,
+                message: 'Added "${track.title}" to Favorites',
+                icon: FluteIcons.heartFill,
+              );
+            }
             return;
           case SharedLinkAction.importPlaylist:
             break;
@@ -325,12 +344,39 @@ class _PasteAnyLinkDialogState extends ConsumerState<_PasteAnyLinkDialog> {
     }
   }
 
-  Future<void> _saveResolvedTrack() async {
+  Future<void> _favoriteResolvedTrack() async {
     final OnlineTrackResult? track = _resolvedTrack;
     if (track == null) {
       return;
     }
-    await ref
+    final LibraryRepository libraryRepo = ref.read(libraryRepositoryProvider);
+    final Track saved = await libraryRepo.addOnlineTrack(
+      cloudAccountId: widget.account.id,
+      cloudType: widget.account.cloudType,
+      track: track,
+      inLibrary: true,
+    );
+    if (!saved.isFavorite) {
+      await libraryRepo.toggleFavorite(saved.id);
+    }
+    await triggerPlaylistBackupBestEffort(ref, widget.account.cloudType);
+    if (!mounted) {
+      return;
+    }
+    Navigator.of(context).pop();
+    showTopFloatingPill(
+      context,
+      message: 'Added "${track.title}" to Favorites',
+      icon: FluteIcons.heartFill,
+    );
+  }
+
+  Future<void> _addResolvedTrackToPlaylist() async {
+    final OnlineTrackResult? track = _resolvedTrack;
+    if (track == null) {
+      return;
+    }
+    final Track saved = await ref
         .read(libraryRepositoryProvider)
         .addOnlineTrack(
           cloudAccountId: widget.account.id,
@@ -342,11 +388,13 @@ class _PasteAnyLinkDialogState extends ConsumerState<_PasteAnyLinkDialog> {
     if (!mounted) {
       return;
     }
-    Navigator.of(context).pop();
-    showTopFloatingPill(
-      context,
-      message: 'Saved "${track.title}" to Library',
-      icon: Icons.library_add_check_rounded,
+    final NavigatorState navigator = Navigator.of(context);
+    navigator.pop();
+    await showAddToPlaylistSheet(
+      navigator.context,
+      ref,
+      tracks: <Track>[saved],
+      cloudType: widget.account.cloudType,
     );
   }
 
@@ -456,8 +504,12 @@ class _PasteAnyLinkDialogState extends ConsumerState<_PasteAnyLinkDialog> {
           )
         else ...<Widget>[
           TextButton(
-            onPressed: _saveResolvedTrack,
-            child: const Text('Save to Library'),
+            onPressed: _favoriteResolvedTrack,
+            child: const Text('Favorite'),
+          ),
+          TextButton(
+            onPressed: _addResolvedTrackToPlaylist,
+            child: const Text('Add to Playlist'),
           ),
           FilledButton(
             onPressed: _playResolvedTrack,

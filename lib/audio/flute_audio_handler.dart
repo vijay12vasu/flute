@@ -798,12 +798,9 @@ class FluteAudioHandler extends BaseAudioHandler
       return const <MediaItem>[
         MediaItem(id: 'favorites', title: 'Favorites', playable: false),
         MediaItem(id: 'playlists', title: 'Playlists', playable: false),
-        MediaItem(id: 'library', title: 'Library', playable: false),
       ];
     }
-    if (parentMediaId == 'favorites' ||
-        parentMediaId == 'playlists' ||
-        parentMediaId == 'library') {
+    if (parentMediaId == 'favorites' || parentMediaId == 'playlists') {
       return queue.value;
     }
     return const <MediaItem>[];

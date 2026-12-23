@@ -20,7 +20,6 @@ import 'package:flute/core/network/connectivity_service.dart';
 import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/core/providers/connectivity_providers.dart';
 import 'package:flute/core/security/secure_storage_service.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
 import 'package:flute/main.dart';
 import 'package:flute/stream_links/stream_link_resolver.dart';
 
@@ -51,12 +50,6 @@ class _OnlineConnectivity implements ConnectivityService {
 
   @override
   Stream<bool> get onStatusChanged => const Stream<bool>.empty();
-}
-
-class _EmptyPicker implements AudioFilePicker {
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async =>
-      const <CloudUploadRequest>[];
 }
 
 class _Phase8CloudProvider implements CloudStorageProvider {
@@ -290,7 +283,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyPicker()),
             audioHandlerProvider.overrideWith((Ref ref) {
               final LibraryRepository libRepo = ref.read(
                 libraryRepositoryProvider,
@@ -309,18 +301,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Sign in interactively via Onboarding -> switch to Library tab -> track loads
+      // Sign in interactively via Onboarding -> track loads on Home Quick Picks
       await tester.ensureVisible(find.text('Continue with Google'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue with Google'));
       await tester.pumpAndSettle();
       expect(cloud.signInCount, 1);
-      await tester.tap(find.text('Library'));
-      await tester.pumpAndSettle();
-      expect(find.text('Cloud Baseline'), findsOneWidget);
+      expect(find.text('Library'), findsNothing);
+      expect(find.text('Cloud Baseline'), findsWidgets);
 
       // Start playing a track so Logout proves it stops active playback
-      await tester.tap(find.text('Cloud Baseline'));
+      await tester.tap(find.text('Cloud Baseline').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       expect(player.playing, isTrue);

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -75,8 +76,8 @@ class _MiniPlayerBarState extends ConsumerState<MiniPlayerBar> {
       widget.onOpenNowPlaying?.call();
       Navigator.of(context).push(
         PageRouteBuilder<void>(
-          transitionDuration: const Duration(milliseconds: 280),
-          reverseTransitionDuration: const Duration(milliseconds: 220),
+          transitionDuration: const Duration(milliseconds: 220),
+          reverseTransitionDuration: const Duration(milliseconds: 200),
           pageBuilder: (_, _, _) => const NowPlayingScreen(),
           transitionsBuilder: (_, Animation<double> anim, _, Widget child) {
             final CurvedAnimation curved = CurvedAnimation(
@@ -99,6 +100,7 @@ class _MiniPlayerBarState extends ConsumerState<MiniPlayerBar> {
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        dragStartBehavior: DragStartBehavior.down,
         onHorizontalDragEnd: (DragEndDetails details) {
           final double velocity = details.primaryVelocity ?? 0;
           setState(() => _coverSwipeOffset = 0);

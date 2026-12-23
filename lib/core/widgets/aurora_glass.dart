@@ -591,7 +591,7 @@ class AuroraLiquidGlassOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final BorderRadius radius = BorderRadius.circular(borderRadius);
     final Color base = tintColor ?? Theme.of(context).colorScheme.surface;
-    Widget surface = CustomPaint(
+    final Widget surface = CustomPaint(
       foregroundPainter: AuroraSpecularBorderPainter(
         borderRadius: borderRadius,
         strokeWidth: 0.8,
@@ -618,15 +618,6 @@ class AuroraLiquidGlassOverlay extends StatelessWidget {
         ),
       ),
     );
-    if (sigma > 0) {
-      surface = BackdropFilter(
-        filter: ImageFilter.blur(
-          sigmaX: sigma.clamp(0.0, 8.0),
-          sigmaY: sigma.clamp(0.0, 8.0),
-        ),
-        child: surface,
-      );
-    }
     return RepaintBoundary(
       child: DecoratedBox(
         decoration: BoxDecoration(

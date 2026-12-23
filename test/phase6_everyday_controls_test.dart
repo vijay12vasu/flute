@@ -20,7 +20,6 @@ import 'package:flute/core/database/library_repository.dart';
 import 'package:flute/core/network/connectivity_service.dart';
 import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/core/providers/connectivity_providers.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
 import 'package:flute/features/player/presentation/mini_player_bar.dart';
 import 'package:flute/features/playlists/presentation/smart_playlist_detail_screen.dart';
 import 'package:flute/main.dart';
@@ -34,13 +33,6 @@ class _OnlineConnectivity implements ConnectivityService {
 
   @override
   Stream<bool> get onStatusChanged => const Stream<bool>.empty();
-}
-
-class _StubFilePicker implements AudioFilePicker {
-  List<CloudUploadRequest> nextPick = const <CloudUploadRequest>[];
-
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async => nextPick;
 }
 
 class _EverydayCloudProvider implements CloudStorageProvider {
@@ -291,7 +283,6 @@ void main() {
       });
 
       final _EverydayCloudProvider cloud = _EverydayCloudProvider();
-      final _StubFilePicker picker = _StubFilePicker();
       final _StubPlayerAdapter player = _StubPlayerAdapter();
       final CloudProviderRegistry registry = CloudProviderRegistry(
         <CloudStorageProvider>[cloud],
@@ -329,7 +320,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(picker),
             audioHandlerProvider.overrideWith((Ref ref) {
               ref.onDispose(handler.dispose);
               return handler;
@@ -339,134 +329,15 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Library'));
-      await tester.pumpAndSettle();
 
-      // 1. Clean song-title UI (Artist clutter hidden, Duration shown)
-      expect(find.text('Zebra Track'), findsOneWidget);
-      expect(find.text('Alpha Song'), findsOneWidget);
-      expect(find.textContaining('Hidden Artist'), findsNothing);
-      expect(find.text('4:00'), findsOneWidget);
-
-      // 2. Sort by Duration and A–Z via Sort menu
-      await tester.tap(find.textContaining('Sort:'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Duration'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Sort:'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('A–Z'));
-      await tester.pumpAndSettle();
-
-      // 3. Swipe right on Alpha Song -> Play Next
-      await tester.drag(find.text('Alpha Song'), const Offset(300, 0));
+      // 1. Start playback cleanly from Home Quick Picks (3-tab dock without Library)
+      expect(find.text('Library'), findsNothing);
+      expect(find.text('Alpha Song'), findsWidgets);
+      await tester.tap(find.text('Alpha Song').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('Playing "Alpha Song" next'), findsOneWidget);
 
-      // 4. Duplicate Upload Guard dialog -> Skip Duplicates
-      picker.nextPick = const <CloudUploadRequest>[
-        CloudUploadRequest(
-          sourceFilePath: '/tmp/alpha.mp3',
-          fileName: 'Alpha Song.mp3',
-          title: 'Alpha Song',
-          fileSizeBytes: 2000,
-        ),
-        CloudUploadRequest(
-          sourceFilePath: '/tmp/new_wave.mp3',
-          fileName: 'New Wave.mp3',
-          title: 'New Wave',
-          fileSizeBytes: 7777,
-        ),
-      ];
-      await tester.tap(find.text('Upload MP3'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('Duplicate Songs Detected'), findsOneWidget);
-      await tester.tap(find.text('Skip Duplicates'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('New Wave'), findsOneWidget);
-
-      // Dismiss upload notice card so track rows sit comfortably above bottom bar
-      final Finder dismissNotice = find.byTooltip('Dismiss notice');
-      if (dismissNotice.evaluate().isNotEmpty) {
-        await tester.tap(dismissNotice);
-        await tester.pump();
-      }
-
-      // 5. Rename Song via three-dot menu
-      await tester.tap(find.byTooltip('Track options').first);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.tap(find.text('Rename Song'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.enterText(find.byType(TextField).last, 'Alpha Renamed');
-      await tester.tap(find.text('Save'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.text('Alpha Renamed'), findsWidgets);
-      expect(cloud.renamed['id-2'], 'Alpha Renamed');
-
-      // Allow top floating pill from previous actions to auto-dismiss before tapping top bar
-      await tester.pump(const Duration(seconds: 3));
-      await tester.pump(const Duration(milliseconds: 200));
-
-      // 6. Long-press multi-select batch bar (Select All -> Add to Queue)
-      await tester.longPress(
-        find.descendant(
-          of: find.byType(RefreshIndicator),
-          matching: find.text('Alpha Renamed'),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('1 selected'), findsOneWidget);
-      await tester.tap(find.text('Select All'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('3 selected'), findsOneWidget);
-      await tester.tap(find.text('Add to Queue'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.text('1 selected'), findsNothing);
-
-      // 7. Delete from Cloud confirmation on New Wave
-      final Finder libraryScrollable = find.descendant(
-        of: find.byType(RefreshIndicator),
-        matching: find.byType(Scrollable),
-      );
-      await tester.scrollUntilVisible(
-        find.text('New Wave'),
-        100,
-        scrollable: libraryScrollable,
-      );
-      await tester.pump();
-      final Finder newWaveCard = find.ancestor(
-        of: find.text('New Wave'),
-        matching: find.byType(Dismissible),
-      );
-      await tester.tap(
-        find.descendant(
-          of: newWaveCard,
-          matching: find.byTooltip('Track options'),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      await tester.tap(find.text('Delete from Cloud'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Delete from Cloud'), findsWidgets);
-      await tester.tap(find.text('Delete'));
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 5));
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(cloud.deletedIds, contains('new-New Wave.mp3'));
-
-      // 8. Open Now Playing -> '+' Add to Collection (Liked Songs), Playback Speed, Sleep Timer
+      // 2. Open Now Playing -> '+' Add to Collection (Liked Songs), Playback Speed, Sleep Timer
       await tester.tap(find.byType(MiniPlayerBar));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
@@ -508,8 +379,13 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      // 9. Playlists tab displays Favorites while keeping Most/Recently Played removed
-      await tester.tap(find.text('Playlists'));
+      // 3. Playlists tab displays Favorites while keeping Most/Recently Played removed
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('flute_navigation_dock')),
+          matching: find.text('Playlists'),
+        ),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Favorites'), findsOneWidget);
@@ -526,7 +402,7 @@ void main() {
             of: find.byType(SmartPlaylistDetailScreen),
             matching: find.byType(ListView),
           ),
-          matching: find.text('Alpha Renamed'),
+          matching: find.text('Alpha Song'),
         ),
         findsOneWidget,
       );
@@ -535,10 +411,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();
 
-      // 10. SettingsScreen displays Drive Storage Meter
-      await tester.tap(find.text('Library'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
+      // 4. SettingsScreen accessible from Playlists tab displays Drive Storage Meter
       await tester.tap(find.byTooltip('Account & Settings').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
@@ -549,7 +422,7 @@ void main() {
 
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(seconds: 4));
     },
   );
 }

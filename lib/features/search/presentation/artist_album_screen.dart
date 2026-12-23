@@ -13,6 +13,8 @@ import '../../../core/widgets/duration_formatter.dart';
 import '../../../core/widgets/online_track_artwork.dart';
 import '../../../core/widgets/shimmer_skeleton.dart';
 import '../../../online_music/online_music.dart';
+import '../../onboarding/presentation/auth_session_provider.dart';
+import '../../player/presentation/mini_player_bar.dart';
 import '../../playlists/presentation/playlist_providers.dart';
 import 'search_providers.dart';
 
@@ -74,30 +76,45 @@ class _ArtistAlbumScreenState extends ConsumerState<ArtistAlbumScreen> {
   }
 
   Future<Track> _saveForPlaylist(OnlineTrackResult item) async {
+    final CloudAccount effectiveAccount = widget.account.id > 0
+        ? widget.account
+        : (ref.read(authSessionProvider).value ?? widget.account);
     final Track saved = await ref
         .read(libraryRepositoryProvider)
         .addOnlineTrack(
-          cloudAccountId: widget.account.id,
-          cloudType: widget.account.cloudType,
+          cloudAccountId: effectiveAccount.id,
+          cloudType: effectiveAccount.cloudType,
           track: item,
           inLibrary: false,
         );
-    await triggerPlaylistBackupBestEffort(ref, widget.account.cloudType);
+    await triggerPlaylistBackupBestEffort(ref, effectiveAccount.cloudType);
     return saved;
   }
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final String? currentRemoteFileId = ref.watch(
-      playbackControllerProvider.select((s) => s.currentTrack?.remoteFileId),
-    );
+    final ({String? remoteFileId, bool hasActiveTrack}) playbackState = ref
+        .watch(
+          playbackControllerProvider.select(
+            (s) => (
+              remoteFileId: s.currentTrack?.remoteFileId,
+              hasActiveTrack: s.currentTrack != null,
+            ),
+          ),
+        );
+    final String? currentRemoteFileId = playbackState.remoteFileId;
+    final bool hasActiveTrack = playbackState.hasActiveTrack;
+    final double bottomTailPadding = hasActiveTrack ? 88.0 : 28.0;
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
       body: AuroraScaffoldBackground(
-        child: SafeArea(
-          child: FutureBuilder<List<OnlineTrackResult>>(
+        child: Stack(
+          children: <Widget>[
+            Positioned.fill(
+              child: SafeArea(
+                child: FutureBuilder<List<OnlineTrackResult>>(
             future: _catalogFuture,
             builder:
                 (
@@ -226,86 +243,97 @@ class _ArtistAlbumScreenState extends ConsumerState<ArtistAlbumScreen> {
                         )
                       else
                         SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 28),
-                          sliver: SliverList.builder(
-                            addAutomaticKeepAlives: false,
-                            itemCount: items.length,
-                            itemBuilder: (BuildContext context, int index) {
-                              final OnlineTrackResult item = items[index];
-                              final String remoteId =
-                                  LibraryRepository.onlineRemoteFileId(item);
-                              final bool isCurrent =
-                                  currentRemoteFileId == remoteId;
-                              return RepaintBoundary(
-                                child: ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 2,
-                                  ),
-                                  onTap: () {
-                                    HapticFeedback.selectionClick();
-                                    ref
-                                        .read(
-                                          playbackControllerProvider.notifier,
-                                        )
-                                        .playTracks(queue, startIndex: index);
-                                  },
-                                  leading: OnlineTrackArtwork(
-                                    artworkUrl: item.artworkUrl,
-                                    size: 48,
-                                    borderRadius: 10,
-                                  ),
-                                  title: Text(
-                                    item.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: isCurrent
-                                          ? theme.colorScheme.primary
-                                          : theme.colorScheme.onSurface,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 14,
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            0,
+                            16,
+                            (!widget.isAlbum && items.isNotEmpty)
+                                ? 12
+                                : bottomTailPadding,
+                          ),
+                          sliver: SliverFixedExtentList(
+                            itemExtent: 74,
+                            delegate: SliverChildBuilderDelegate(
+                              addAutomaticKeepAlives: false,
+                              childCount: items.length,
+                              (BuildContext context, int index) {
+                                final OnlineTrackResult item = items[index];
+                                final String remoteId =
+                                    LibraryRepository.onlineRemoteFileId(item);
+                                final bool isCurrent =
+                                    currentRemoteFileId == remoteId;
+                                return RepaintBoundary(
+                                  child: ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 2,
                                     ),
-                                  ),
-                                  subtitle: Text(
-                                    item.searchSubtitle ??
-                                        formatTrackDuration(
-                                          item.durationMs == null
-                                              ? null
-                                              : Duration(
-                                                  milliseconds:
-                                                      item.durationMs!,
-                                                ),
-                                        ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  trailing: IconButton(
-                                    tooltip: 'Add to Playlist',
-                                    icon: Icon(
-                                      Icons.playlist_add_rounded,
-                                      color: theme.colorScheme.primary,
-                                    ),
-                                    onPressed: () async {
-                                      final Track saved =
-                                          await _saveForPlaylist(item);
-                                      if (context.mounted) {
-                                        await showAddToPlaylistSheet(
-                                          context,
-                                          ref,
-                                          tracks: <Track>[saved],
-                                          cloudType: widget.account.cloudType,
-                                        );
-                                      }
+                                    onTap: () {
+                                      HapticFeedback.selectionClick();
+                                      ref
+                                          .read(
+                                            playbackControllerProvider.notifier,
+                                          )
+                                          .playTracks(queue, startIndex: index);
                                     },
+                                    leading: OnlineTrackArtwork(
+                                      artworkUrl: item.artworkUrl,
+                                      size: 48,
+                                      borderRadius: 10,
+                                    ),
+                                    title: Text(
+                                      item.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: isCurrent
+                                            ? theme.colorScheme.primary
+                                            : theme.colorScheme.onSurface,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      item.searchSubtitle ??
+                                          formatTrackDuration(
+                                            item.durationMs == null
+                                                ? null
+                                                : Duration(
+                                                    milliseconds:
+                                                        item.durationMs!,
+                                                  ),
+                                          ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color:
+                                            theme.colorScheme.onSurfaceVariant,
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                    trailing: IconButton(
+                                      tooltip: 'Add to Playlist',
+                                      icon: Icon(
+                                        Icons.playlist_add_rounded,
+                                        color: theme.colorScheme.primary,
+                                      ),
+                                      onPressed: () async {
+                                        final Track saved =
+                                            await _saveForPlaylist(item);
+                                        if (context.mounted) {
+                                          await showAddToPlaylistSheet(
+                                            context,
+                                            ref,
+                                            tracks: <Track>[saved],
+                                            cloudType: widget.account.cloudType,
+                                          );
+                                        }
+                                      },
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
+                                );
+                              },
+                            ),
                           ),
                         ),
                       if (!widget.isAlbum && items.isNotEmpty)
@@ -314,12 +342,23 @@ class _ArtistAlbumScreenState extends ConsumerState<ArtistAlbumScreen> {
                             items: items,
                             account: widget.account,
                             artistName: widget.title,
+                            bottomPadding: bottomTailPadding,
                           ),
                         ),
                     ],
                   );
                 },
-          ),
+              ),
+            ),
+            ),
+            if (hasActiveTrack)
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 8,
+                child: SafeArea(top: false, child: MiniPlayerBar()),
+              ),
+          ],
         ),
       ),
     );
@@ -419,11 +458,13 @@ class _ArtistAlbumReleases extends StatelessWidget {
     required this.items,
     required this.account,
     required this.artistName,
+    this.bottomPadding = 28,
   });
 
   final List<OnlineTrackResult> items;
   final CloudAccount account;
   final String artistName;
+  final double bottomPadding;
 
   @override
   Widget build(BuildContext context) {
@@ -432,9 +473,11 @@ class _ArtistAlbumReleases extends StatelessWidget {
       final String album = item.album?.trim() ?? '';
       if (album.isNotEmpty) albums.putIfAbsent(album, () => item);
     }
-    if (albums.isEmpty) return const SizedBox.shrink();
+    if (albums.isEmpty) {
+      return SizedBox(height: bottomPadding);
+    }
     return Padding(
-      padding: const EdgeInsets.only(top: 12, bottom: 28),
+      padding: EdgeInsets.only(top: 12, bottom: bottomPadding),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

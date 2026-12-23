@@ -340,7 +340,7 @@ class LrclibLyricsService {
           resolved?.hasSynced == true &&
           _durationDelta(resolved!.duration, duration) != null &&
           _durationDelta(resolved.duration, duration)! >
-              const Duration(seconds: 4);
+              const Duration(seconds: 3);
       if (resolved == null || !resolved.hasSynced || directNeedsCloserMatch) {
         searchResult = await _trySearchFallback(
           client: client,
@@ -872,6 +872,8 @@ class LrclibLyricsService {
     TrackLyricsResult? bestSynced;
     double bestPlainScore = -1;
     double bestSyncedScore = -1;
+    int? bestSyncedDeltaMs;
+    double bestSyncedTitleOverlap = -1;
     for (final Map<String, dynamic> entry
         in decoded.whereType<Map<String, dynamic>>()) {
       if (entry['trackName'] is! String || entry['artistName'] is! String) {
@@ -898,15 +900,65 @@ class LrclibLyricsService {
           artist: artist,
         ),
       );
-      if (validated.hasSynced && score > bestSyncedScore) {
-        bestSynced = validated;
-        bestSyncedScore = score;
+      if (validated.hasSynced) {
+        final int? deltaMs = _durationDelta(validated.duration, duration)
+            ?.inMilliseconds;
+        final double titleOverlap = _tokenOverlap(title, validated.title);
+        if (_isBetterSyncedCandidate(
+          best: bestSynced,
+          bestScore: bestSyncedScore,
+          bestDeltaMs: bestSyncedDeltaMs,
+          bestTitleOverlap: bestSyncedTitleOverlap,
+          candidateScore: score,
+          candidateDeltaMs: deltaMs,
+          candidateTitleOverlap: titleOverlap,
+          expectedDuration: duration,
+        )) {
+          bestSynced = validated;
+          bestSyncedScore = score;
+          bestSyncedDeltaMs = deltaMs;
+          bestSyncedTitleOverlap = titleOverlap;
+        }
       } else if (validated.hasAnyLyrics && score > bestPlainScore) {
         bestPlain = validated;
         bestPlainScore = score;
       }
     }
     return bestSynced ?? bestPlain;
+  }
+
+  static bool _isBetterSyncedCandidate({
+    required TrackLyricsResult? best,
+    required double bestScore,
+    required int? bestDeltaMs,
+    required double bestTitleOverlap,
+    required double candidateScore,
+    required int? candidateDeltaMs,
+    required double candidateTitleOverlap,
+    required Duration? expectedDuration,
+  }) {
+    if (best == null) {
+      return true;
+    }
+    if (expectedDuration != null && expectedDuration.inMilliseconds > 0) {
+      final bool candWithin3s =
+          candidateDeltaMs != null && candidateDeltaMs <= 3000;
+      final bool bestWithin3s = bestDeltaMs != null && bestDeltaMs <= 3000;
+      if (candWithin3s != bestWithin3s) {
+        return candWithin3s;
+      }
+      if (candidateDeltaMs != null && bestDeltaMs != null) {
+        if ((candidateTitleOverlap - bestTitleOverlap).abs() <= 0.25 &&
+            candidateDeltaMs != bestDeltaMs) {
+          return candidateDeltaMs < bestDeltaMs;
+        }
+      } else if (candidateDeltaMs != null && bestDeltaMs == null) {
+        return true;
+      } else if (candidateDeltaMs == null && bestDeltaMs != null) {
+        return false;
+      }
+    }
+    return candidateScore > bestScore;
   }
 
   Future<TrackLyricsResult> _fromJson(

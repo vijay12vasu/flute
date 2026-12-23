@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flute/core/audio_metadata/audio_tag_parser.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
 
 Uint8List _buildId3v24Frame(String id, String text, {int encoding = 3}) {
   final List<int> textBytes = encoding == 3
@@ -148,7 +147,7 @@ void main() {
       expect(parsed.title, 'Safe Fallback');
     });
 
-    test('readLocalAudioHeaderMetadata reads max 64KB from disk', () async {
+    test('AudioTagParser reads at most 64KB header slice from disk', () async {
       final Directory tempDir = await Directory.systemTemp.createTemp(
         'flute_tag_test_',
       );
@@ -164,8 +163,15 @@ void main() {
       padded.setRange(0, id3.length, id3);
       await file.writeAsBytes(padded);
 
-      final ParsedAudioMetadata parsed = await readLocalAudioHeaderMetadata(
-        filePath: file.path,
+      final BytesBuilder builder = BytesBuilder(copy: false);
+      await for (final List<int> chunk in file.openRead(
+        0,
+        AudioTagParser.defaultHeaderBytes,
+      )) {
+        builder.add(chunk);
+      }
+      final ParsedAudioMetadata parsed = AudioTagParser.parse(
+        headerBytes: builder.takeBytes(),
         fileName: 'local_song.mp3',
       );
       expect(parsed.title, 'Stream Ready');

@@ -21,7 +21,6 @@ import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/core/providers/connectivity_providers.dart';
 import 'package:flute/core/theme/aurora_theme.dart';
 import 'package:flute/core/widgets/online_track_artwork.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
 import 'package:flute/features/onboarding/presentation/connected_main_shell.dart';
 import 'package:flute/features/player/presentation/mini_player_bar.dart';
 import 'package:flute/features/search/presentation/artist_album_screen.dart';
@@ -275,12 +274,6 @@ class _FakeOnlineMusicProvider implements OnlineMusicProvider {
   }
 }
 
-class _EmptyFilePicker implements AudioFilePicker {
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async =>
-      const <CloudUploadRequest>[];
-}
-
 class _StubPlayerAdapter implements AudioPlayerAdapter {
   final StreamController<FluteProcessingState> _proc =
       StreamController<FluteProcessingState>.broadcast();
@@ -447,7 +440,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWith((Ref ref) {
               ref.onDispose(handler.dispose);
               return handler;
@@ -458,18 +450,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Verify 4 bottom tabs exist (Settings moved to top-right avatar) & Paste YouTube Link removed
-      expect(find.text('Home'), findsWidgets);
-      expect(find.text('Library'), findsOneWidget);
-      expect(find.text('Search'), findsWidgets);
-      expect(find.text('Playlists'), findsOneWidget);
+      // Verify 3 bottom tabs exist (Settings moved to top-right avatar) & Library removed
+      final Finder dock = find.byKey(
+        const ValueKey<String>('flute_navigation_dock'),
+      );
+      expect(find.descendant(of: dock, matching: find.text('Home')), findsOneWidget);
+      expect(find.descendant(of: dock, matching: find.text('Library')), findsNothing);
+      expect(find.descendant(of: dock, matching: find.text('Search')), findsOneWidget);
+      expect(find.descendant(of: dock, matching: find.text('Playlists')), findsOneWidget);
       expect(find.text('Settings'), findsNothing);
       expect(find.byTooltip('Account & Settings'), findsWidgets);
-
-      await tester.tap(find.text('Library'));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Paste YouTube Link'), findsNothing);
 
       // Switch to Search tab
       await tester.tap(
@@ -573,16 +563,15 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      // Verify Midnight Horizon does NOT pollute the Drive/Pasted Library Vault
-      await tester.tap(find.text('Library').first);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
+      // Verify Midnight Horizon does NOT pollute account tracks with inLibrary == true
+      final List<Track> libraryOnly =
+          await tester.runAsync(
+            () => libRepo.getTracksForAccount(account.id),
+          ) ??
+          const <Track>[];
       expect(
-        find.descendant(
-          of: find.byType(RefreshIndicator),
-          matching: find.text('Midnight Horizon'),
-        ),
-        findsNothing,
+        libraryOnly.where((Track t) => t.title == 'Midnight Horizon'),
+        isEmpty,
       );
 
       // Verify Midnight Horizon IS inside Search Mix playlist
@@ -719,7 +708,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWith((Ref ref) {
               ref.onDispose(handler.dispose);
               return handler;
@@ -825,7 +813,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWithValue(handler),
           ],
           child: ValueListenableBuilder<ThemeSurfaceMode>(
@@ -865,7 +852,7 @@ void main() {
         await tester.pumpAndSettle();
         final Rect miniRect = tester.getRect(find.byType(MiniPlayerBar));
         final Rect dockRect = tester.getRect(dock);
-        expect(dockRect.height, 54);
+        expect(dockRect.height, 64);
         expect(miniRect.bottom, lessThanOrEqualTo(dockRect.top));
         expect(
           find.descendant(
@@ -904,7 +891,7 @@ void main() {
         );
         await tester.drag(homeScrollable, const Offset(0, 480));
         await tester.pumpAndSettle();
-        expect(tester.getRect(dock).height, lessThanOrEqualTo(58));
+        expect(tester.getRect(dock).height, 64);
       }
       for (final ThemeSurfaceMode mode in <ThemeSurfaceMode>[
         ThemeSurfaceMode.warmVinyl,
@@ -941,7 +928,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWithValue(handler),
           ],
           child: MaterialApp(
@@ -1029,7 +1015,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWithValue(handler),
           ],
           child: MaterialApp(home: ConnectedMainShell(account: account)),
@@ -1053,7 +1038,7 @@ void main() {
       expect(dock, findsOneWidget);
       final Rect miniRect = tester.getRect(find.byType(MiniPlayerBar));
       final Rect navRect = tester.getRect(dock);
-      expect(navRect.height, lessThanOrEqualTo(58));
+      expect(navRect.height, 64);
       expect(miniRect.bottom, lessThanOrEqualTo(navRect.top));
 
       // Simulate 300px Android soft keyboard opening on 640px height screen.

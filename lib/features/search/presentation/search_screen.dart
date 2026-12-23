@@ -26,7 +26,6 @@ import '../../../core/widgets/top_floating_pill.dart';
 import '../../../online_music/online_music_models.dart';
 import '../../../online_music/online_music_provider.dart';
 import '../../../online_music/strict_query_relevance_filter.dart';
-import '../../library/presentation/library_providers.dart';
 import '../../playlists/presentation/playlist_providers.dart';
 import 'artist_album_screen.dart';
 import 'paste_link_dialog.dart';
@@ -42,13 +41,11 @@ class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({
     super.key,
     required this.account,
-    this.onSwitchToLibrary,
     this.focusSearchTrigger,
     this.sharedSearchQuery,
   });
 
   final CloudAccount account;
-  final VoidCallback? onSwitchToLibrary;
   final ValueListenable<int>? focusSearchTrigger;
   final ValueListenable<String?>? sharedSearchQuery;
 
@@ -1442,7 +1439,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Check spelling, paste a direct audio link, or play from your Library.',
+                      'Check spelling or paste a direct audio link to play right away.',
                       style: Theme.of(context).textTheme.bodyMedium,
                       textAlign: TextAlign.center,
                     ),
@@ -1461,13 +1458,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             account: widget.account,
                           ),
                         ),
-                        if (widget.onSwitchToLibrary != null)
-                          AuroraGlassPill(
-                            icon: Icons.upload_rounded,
-                            label: 'Open Library',
-                            accentColor: AuroraColors.auroraViolet,
-                            onTap: widget.onSwitchToLibrary,
-                          ),
                       ],
                     ),
                   ],
@@ -1525,7 +1515,23 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         highlightPool.isNotEmpty ? highlightPool : orderedForQueue;
 
     final List<({String name, String? id, String? art})> artists =
-        _extractDistinctArtists(effectiveHighlightSource);
+        searchState.artists.isNotEmpty
+        ? searchState.artists
+              .map(
+                (OnlineArtistHighlight a) => (
+                  name: a.name,
+                  id: a.artistId,
+                  art: a.artworkUrl,
+                ),
+              )
+              .toList(growable: false)
+        : _extractDistinctArtists(effectiveHighlightSource);
+    final bool prioritizeArtistStrip =
+        artists.isNotEmpty &&
+        StrictQueryRelevanceFilter.isArtistMatch(
+          searchState.correctedQuery ?? trimmedQuery,
+          topResult,
+        );
     final List<({String name, String? artist, String? id, String? art})>
     albums = _extractDistinctAlbums(effectiveHighlightSource);
 
@@ -1787,6 +1793,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         ),
 
+        if (prioritizeArtistStrip && artists.isNotEmpty)
+          ..._buildArtistsStripSlivers(context, artists),
+
         // Songs Section
         if (remainingPrimary.isNotEmpty) ...<Widget>[
           const SliverPadding(
@@ -1813,61 +1822,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           ),
         ],
 
-        // Artists Strip
-        if (artists.isNotEmpty) ...<Widget>[
-          const SliverPadding(
-            padding: EdgeInsets.fromLTRB(16, 14, 16, 8),
-            sliver: SliverToBoxAdapter(child: _SectionHeading('Artists')),
-          ),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 46,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                itemCount: artists.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (BuildContext context, int index) {
-                  final artist = artists[index];
-                  return InkWell(
-                    borderRadius: BorderRadius.circular(999),
-                    onTap: () => _openArtistView(
-                      artist: artist.name,
-                      artistId: artist.id,
-                      art: artist.art,
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
-                      decoration: BoxDecoration(
-                        color: Theme.of(context).colorScheme.surface,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          OnlineTrackArtwork(
-                            artworkUrl: artist.art,
-                            size: 32,
-                            isCircular: true,
-                          ),
-                          const SizedBox(width: 8),
-                          Text(
-                            artist.name,
-                            style: const TextStyle(
-                              color: AuroraColors.crispLight,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        ],
+        if (!prioritizeArtistStrip && artists.isNotEmpty)
+          ..._buildArtistsStripSlivers(context, artists),
 
         // Albums Strip
         if (albums.isNotEmpty) ...<Widget>[
@@ -1996,6 +1952,66 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         SliverPadding(padding: EdgeInsets.only(bottom: bottomPadding)),
       ],
     );
+  }
+
+  List<Widget> _buildArtistsStripSlivers(
+    BuildContext context,
+    List<({String name, String? id, String? art})> artists,
+  ) {
+    return <Widget>[
+      const SliverPadding(
+        padding: EdgeInsets.fromLTRB(16, 14, 16, 8),
+        sliver: SliverToBoxAdapter(child: _SectionHeading('Artists')),
+      ),
+      SliverToBoxAdapter(
+        child: SizedBox(
+          height: 46,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            itemCount: artists.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
+            itemBuilder: (BuildContext context, int index) {
+              final artist = artists[index];
+              return InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => _openArtistView(
+                  artist: artist.name,
+                  artistId: artist.id,
+                  art: artist.art,
+                ),
+                child: Container(
+                  padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      OnlineTrackArtwork(
+                        artworkUrl: artist.art,
+                        size: 32,
+                        isCircular: true,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        artist.name,
+                        style: const TextStyle(
+                          color: AuroraColors.crispLight,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    ];
   }
 
   List<({String name, String? id, String? art})> _extractDistinctArtists(

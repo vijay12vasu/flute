@@ -408,13 +408,13 @@ void main() {
       expect(categories.map((MediaItem item) => item.id), <String>[
         'favorites',
         'playlists',
-        'library',
       ]);
       expect(
         categories.every((MediaItem item) => item.playable == false),
         isTrue,
       );
-      expect(await handler.getChildren('library'), hasLength(1));
+      expect(await handler.getChildren('favorites'), hasLength(1));
+      expect(await handler.getChildren('playlists'), hasLength(1));
     },
   );
 

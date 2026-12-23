@@ -6,6 +6,7 @@ import '../../online_music/online_music.dart';
 import '../../stream_links/stream_link_models.dart';
 import '../../stream_links/stream_links.dart';
 import '../audio_metadata/artwork_tag_fixer_service.dart';
+import '../database/app_database.dart';
 import '../database/auto_backup_scheduler.dart';
 import '../database/library_repository.dart';
 import '../database/listening_stats_service.dart';
@@ -175,3 +176,20 @@ final Provider<PlaylistRepository> playlistRepositoryProvider =
         },
       );
     });
+
+/// Watches all account tracks (cloud, playlist, and saved items) for Home
+/// recents and Search saved-state checks.
+final allAccountTracksProvider = StreamProvider.family<List<Track>, int>((
+  Ref ref,
+  int accountId,
+) {
+  return ref.watch(libraryRepositoryProvider).watchAllAccountTracks(accountId);
+});
+
+/// Watches a single track row by ID for live favorite / title updates.
+final trackByIdProvider = StreamProvider.family<Track?, int>((
+  Ref ref,
+  int trackId,
+) {
+  return ref.watch(libraryRepositoryProvider).watchTrackById(trackId);
+});

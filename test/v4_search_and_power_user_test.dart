@@ -17,7 +17,6 @@ import 'package:flute/core/database/playback_state_repository.dart';
 import 'package:flute/core/database/playlist_repository.dart';
 import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/core/security/secure_storage_service.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
 import 'package:flute/features/player/presentation/now_playing_screen.dart';
 import 'package:flute/features/search/presentation/search_screen.dart';
 import 'package:flute/online_music/deezer/deezer_music_provider.dart';
@@ -123,12 +122,6 @@ class _StubCloudProvider implements CloudStorageProvider {
     required String fileName,
     required String jsonContent,
   }) async {}
-}
-
-class _NoopPicker implements AudioFilePicker {
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async =>
-      const <CloudUploadRequest>[];
 }
 
 class _TestAudioPlayer implements AudioPlayerAdapter {
@@ -1039,7 +1032,6 @@ void main() {
           overrides: [
             appDatabaseProvider.overrideWithValue(db),
             secureStorageServiceProvider.overrideWithValue(_MemSecureStorage()),
-            audioFilePickerProvider.overrideWithValue(_NoopPicker()),
             onlineMusicProvider.overrideWithValue(
               AggregatedOnlineMusicProvider(
                 jioSaavnProvider: slowOnline,
@@ -1086,7 +1078,6 @@ void main() {
           overrides: [
             appDatabaseProvider.overrideWithValue(db),
             secureStorageServiceProvider.overrideWithValue(_MemSecureStorage()),
-            audioFilePickerProvider.overrideWithValue(_NoopPicker()),
             onlineMusicProvider.overrideWithValue(
               AggregatedOnlineMusicProvider(
                 jioSaavnProvider: slowOnline,

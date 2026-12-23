@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.2 (2026-12-23)
+- Streamlined navigation to the 3-tab dock (`Home`, `Search`, `Playlists`), removing the unused Library tab and MP3 upload UI while updating Paste Link and Share → Flute actions
+- Added typo-tolerant artist/author search with automatic canonical top-songs expansion
+- Improved actual-duration lyrics auto-sync with persistent per-song `-0.5s` / `+0.5s` sync nudge controls
+- Made the artist/author name tappable on Now Playing (`ArtistAlbumScreen` for single artist, picker sheet for multiple artists, docked `MiniPlayerBar` on the artist page)
+- Boosted drag, scrub, and scroll responsiveness (removed live `BackdropFilter` from `NavigationDock` / `AuroraLiquidGlassOverlay`, enabled `DragStartBehavior.down` gestures, isolated `_NowPlayingScrubberLeaf`, and switched artist tracks to `SliverFixedExtentList`)
+
 ## v1.0.1 (2026-12-23)
 - Replaced launcher icon, splash logo, and in-app brand mark with the minimalist 5-bar symmetrical diamond soundwave emblem (`#FFFFFF` on `#000000`)
 

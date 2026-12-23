@@ -338,6 +338,7 @@ class AggregatedOnlineMusicProvider
     int successCount = 0;
     bool hasMoreAny = false;
     String? detectedCorrection;
+    String effectiveRankingQuery = trimmed;
     void emitProgress({
       required bool isPartial,
       bool serversUnreachable = false,
@@ -346,7 +347,10 @@ class AggregatedOnlineMusicProvider
         return;
       }
       final List<OnlineTrackResult> ranked =
-          StrictQueryRelevanceFilter.filterMergeAndRank(trimmed, accumulated)
+          StrictQueryRelevanceFilter.filterMergeAndRank(
+                effectiveRankingQuery,
+                accumulated,
+              )
               .map(StrictQueryRelevanceFilter.cleanStudioTrack)
               .toList(growable: false);
       final List<OnlineTrackResult> filtered;
@@ -359,7 +363,10 @@ class AggregatedOnlineMusicProvider
         final List<OnlineTrackResult> cleanOfficial = <OnlineTrackResult>[];
         final List<OnlineTrackResult> tier3Remixes = <OnlineTrackResult>[];
         for (final OnlineTrackResult item in ranked) {
-          if (StrictQueryRelevanceFilter.classifyTier(trimmed, item) ==
+          if (StrictQueryRelevanceFilter.classifyTier(
+                effectiveRankingQuery,
+                item,
+              ) ==
               SearchResultTier.derivativeRemix) {
             tier3Remixes.add(item);
           } else {
@@ -383,7 +390,10 @@ class AggregatedOnlineMusicProvider
               artists: const <OnlineArtistHighlight>[],
               albums: const <OnlineAlbumHighlight>[],
             )
-          : StrictQueryRelevanceFilter.deriveHighlights(filtered);
+          : StrictQueryRelevanceFilter.deriveHighlights(
+              filtered,
+              query: effectiveRankingQuery,
+            );
       final OnlineSearchPage resultPage = OnlineSearchPage(
         items: filtered,
         page: page,
@@ -448,9 +458,71 @@ class AggregatedOnlineMusicProvider
                     trimmed,
                     accumulated,
                   );
+              // Detect misspelled or prefix-shortened artist queries and
+              // expand top official songs for that canonical artist cleanly.
+              if (page == 1 && sourceFilter == OnlineSearchSourceFilter.all) {
+                String? canonicalArtist =
+                    StrictQueryRelevanceFilter.detectLikelyCanonicalArtist(
+                      trimmed,
+                      accumulated,
+                      correctedQuery: detectedCorrection,
+                    );
+                if (canonicalArtist == null && primaryFiltered.length < 6) {
+                  try {
+                    final OnlineSuggestionBundle bundle =
+                        await _withCancelableTimeout(
+                          fetchSuggestionBundle(trimmed),
+                          const Duration(milliseconds: 600),
+                        );
+                    detectedCorrection ??= bundle.correctedQuery;
+                    canonicalArtist =
+                        StrictQueryRelevanceFilter.detectLikelyCanonicalArtist(
+                          trimmed,
+                          accumulated,
+                          correctedQuery: detectedCorrection,
+                          suggestions: bundle.suggestions,
+                        );
+                  } catch (_) {}
+                }
+                if (canonicalArtist != null &&
+                    StrictQueryRelevanceFilter.normalize(canonicalArtist) !=
+                        StrictQueryRelevanceFilter.normalize(trimmed)) {
+                  detectedCorrection ??= canonicalArtist;
+                  if (primaryFiltered.isNotEmpty) {
+                    emitProgress(isPartial: true);
+                  }
+                  final int officialArtistCount = primaryFiltered
+                      .where(
+                        (OnlineTrackResult t) =>
+                            StrictQueryRelevanceFilter.isArtistMatch(
+                              canonicalArtist!,
+                              t,
+                            ) &&
+                            StrictQueryRelevanceFilter.classifyTier(
+                                  canonicalArtist,
+                                  t,
+                                ) ==
+                                SearchResultTier.officialStudio,
+                      )
+                      .length;
+                  if (officialArtistCount < 8) {
+                    final List<OnlineTrackResult> artistHits =
+                        await _searchCanonicalArtistTopSongs(canonicalArtist);
+                    if (artistHits.isNotEmpty) {
+                      accumulated.addAll(artistHits);
+                      effectiveRankingQuery = canonicalArtist;
+                    }
+                  }
+                }
+              }
               // MusicBrainz fallback if primary catalogs return sparse hits.
+              final List<OnlineTrackResult> afterArtistFiltered =
+                  StrictQueryRelevanceFilter.filterMergeAndRank(
+                    effectiveRankingQuery,
+                    accumulated,
+                  );
               if (page == 1 &&
-                  primaryFiltered.length < 3 &&
+                  afterArtistFiltered.length < 3 &&
                   _musicBrainz != null) {
                 try {
                   final List<OnlineTrackResult> mbTracks =
@@ -467,9 +539,9 @@ class AggregatedOnlineMusicProvider
               final int wordCount = trimmed.split(RegExp(r'\s+')).length;
               if (page == 1 &&
                   lyricsService != null &&
-                  ((wordCount >= 2 && primaryFiltered.length < 3) ||
-                      (wordCount >= 3 && primaryFiltered.length < 6))) {
-                if (primaryFiltered.isNotEmpty) {
+                  ((wordCount >= 2 && afterArtistFiltered.length < 3) ||
+                      (wordCount >= 3 && afterArtistFiltered.length < 6))) {
+                if (afterArtistFiltered.isNotEmpty) {
                   emitProgress(isPartial: true);
                 }
                 final List<OnlineTrackResult> lyricHits =
@@ -494,6 +566,67 @@ class AggregatedOnlineMusicProvider
 
   static String _normalizeSearchQuery(String query) =>
       query.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+  Future<List<OnlineTrackResult>> _searchCanonicalArtistTopSongs(
+    String artistName,
+  ) async {
+    final Duration fastWindow = Duration(
+      milliseconds: _searchAttemptTimeout.inMilliseconds.clamp(1, 1800),
+    );
+    final List<Future<List<OnlineTrackResult>>> lookups =
+        <Future<List<OnlineTrackResult>>>[
+          () async {
+            try {
+              final OnlineSearchPage jio = await _withCancelableTimeout(
+                _jioSaavn.searchSongs(artistName, limit: 15),
+                fastWindow,
+              );
+              return jio.items;
+            } catch (_) {
+              return const <OnlineTrackResult>[];
+            }
+          }(),
+          if (_deezer != null)
+            () async {
+              try {
+                return await _withCancelableTimeout(
+                  _deezer.searchSongs(artistName, limit: 12),
+                  fastWindow,
+                );
+              } catch (_) {
+                return const <OnlineTrackResult>[];
+              }
+            }(),
+          if (_ytMusic != null)
+            () async {
+              try {
+                final res = await _withCancelableTimeout(
+                  _ytMusic.searchSongs(artistName),
+                  fastWindow,
+                );
+                return res.tracks;
+              } catch (_) {
+                return const <OnlineTrackResult>[];
+              }
+            }(),
+          if (_iTunes != null)
+            () async {
+              try {
+                final OnlineSearchPage it = await _withCancelableTimeout(
+                  _iTunes.searchSongs(artistName, limit: 12),
+                  fastWindow,
+                );
+                return it.items;
+              } catch (_) {
+                return const <OnlineTrackResult>[];
+              }
+            }(),
+        ];
+    final List<List<OnlineTrackResult>> batches = await Future.wait(lookups);
+    return batches
+        .expand((List<OnlineTrackResult> b) => b)
+        .toList(growable: false);
+  }
 
   Future<List<OnlineTrackResult>> _searchByLyricFallback(String snippet) async {
     final LrclibLyricsService? lyrics = lyricsService;

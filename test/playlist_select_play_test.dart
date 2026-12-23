@@ -23,7 +23,6 @@ import 'package:flute/core/network/connectivity_service.dart';
 import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/core/providers/connectivity_providers.dart';
 import 'package:flute/core/widgets/online_track_artwork.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
 import 'package:flute/features/player/presentation/mini_player_bar.dart';
 import 'package:flute/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:flute/online_music/online_music_models.dart';
@@ -187,12 +186,6 @@ class _PlaylistTestOnlineProvider implements OnlineMusicProvider {
     AudioQualityMode quality, {
     String? sourceProvider,
   }) async => Uri.parse('https://aac.saavncdn.com/${encryptedMediaUrl}_96.mp4');
-}
-
-class _EmptyFilePicker implements AudioFilePicker {
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async =>
-      const <CloudUploadRequest>[];
 }
 
 class _StubPlayerAdapter implements AudioPlayerAdapter {
@@ -415,7 +408,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWith((Ref ref) {
               ref.onDispose(handler.dispose);
               return handler;
@@ -679,7 +671,6 @@ void main() {
           streamLinkResolverRegistryProvider.overrideWithValue(linkRegistry),
           onlineMusicProvider.overrideWithValue(onlineProvider),
           connectivityServiceProvider.overrideWithValue(_OnlineConnectivity()),
-          audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
           audioHandlerProvider.overrideWithValue(handler),
         ],
         child: MaterialApp(

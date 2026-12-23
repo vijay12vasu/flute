@@ -7,8 +7,8 @@ import 'package:flute/audio/stream_source_resolver.dart';
 import 'package:flute/cloud_providers/cloud_models.dart';
 import 'package:flute/core/database/app_database.dart';
 import 'package:flute/core/database/playlist_repository.dart';
+import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/features/home/presentation/home_screen.dart';
-import 'package:flute/features/library/presentation/library_providers.dart';
 import 'package:flute/features/playlists/presentation/playlist_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -173,7 +173,7 @@ void main() {
             body: HomeScreen(
               account: account,
               onOpenSearch: () {},
-              onOpenLibrary: () {},
+              onOpenPlaylists: () {},
             ),
           ),
         ),

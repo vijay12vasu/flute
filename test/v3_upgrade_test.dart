@@ -20,8 +20,6 @@ import 'package:flute/core/providers/connectivity_providers.dart';
 import 'package:flute/core/security/secure_storage_service.dart';
 import 'package:flute/core/widgets/top_floating_pill.dart';
 import 'package:flute/features/home/presentation/home_screen.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
-import 'package:flute/features/library/presentation/library_screen.dart';
 import 'package:flute/features/onboarding/presentation/auth_session_provider.dart';
 import 'package:flute/features/playlists/presentation/playlist_detail_screen.dart';
 import 'package:flute/features/search/presentation/search_screen.dart';
@@ -66,12 +64,6 @@ class _AlwaysOnline implements ConnectivityService {
 
   @override
   void dispose() => _ctrl.close();
-}
-
-class _EmptyPicker implements AudioFilePicker {
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async =>
-      const <CloudUploadRequest>[];
 }
 
 class _CountingCloudProvider implements CloudStorageProvider {
@@ -653,7 +645,6 @@ void main() {
             streamLinkResolverRegistryProvider.overrideWithValue(linkReg),
             onlineMusicProvider.overrideWithValue(onlineMusic),
             connectivityServiceProvider.overrideWithValue(_AlwaysOnline()),
-            audioFilePickerProvider.overrideWithValue(_EmptyPicker()),
             audioHandlerProvider.overrideWith((Ref ref) {
               ref.onDispose(handler.dispose);
               return handler;
@@ -737,20 +728,30 @@ void main() {
       expect(find.byTooltip('Remove recent search'), findsOneWidget);
       expect(find.text('mo'), findsNothing);
 
-      // 3. Verify Library renders cleanly with strict inLibrary==true separation
-      await tester.tap(
+      // 3. Verify 3-tab dock omits Library tab while Drift keeps inLibrary==true separation
+      expect(
         find.descendant(
           of: find.byKey(const ValueKey<String>('flute_navigation_dock')),
           matching: find.text('Library'),
         ),
+        findsNothing,
+      );
+      final List<Track> libraryOnly =
+          (await tester.runAsync(
+            () => libRepo.getTracksForAccount(account.id),
+          )) ??
+          const <Track>[];
+      expect(libraryOnly.map((Track t) => t.title), <String>['Vault Horizon']);
+
+      // 4. Open Settings from Home/Playlists -> verify grouped Floating Island Capsule section
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('flute_navigation_dock')),
+          matching: find.text('Home'),
+        ),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byType(LibraryScreen), findsOneWidget);
-      expect(find.text('Vault Horizon'), findsOneWidget);
-      expect(find.text('Talking to the Moon'), findsNothing);
-
-      // 4. Open Settings -> verify grouped Floating Island Capsule section
+      await tester.pump(const Duration(milliseconds: 250));
       await tester.tap(find.byTooltip('Account & Settings').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));

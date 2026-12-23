@@ -19,7 +19,6 @@ import '../../../core/widgets/aurora_glass.dart';
 import '../../../core/widgets/top_floating_pill.dart';
 import '../../../online_music/online_music.dart';
 import '../../home/presentation/home_screen.dart';
-import '../../library/presentation/library_screen.dart';
 import '../../player/presentation/mini_player_bar.dart';
 import '../../player/presentation/car_mode_screen.dart';
 import '../../player/presentation/now_playing_screen.dart';
@@ -31,8 +30,8 @@ import '../../search/presentation/search_screen.dart';
 import '../../search/presentation/paste_link_dialog.dart';
 import 'navigation_dock.dart';
 
-/// Connected main navigation shell featuring a floating 4-tab OLED dock
-/// (**Home**, **Search**, **Library**, **Playlists**), morphing **Mini-Player**
+/// Connected main navigation shell featuring a floating 3-tab OLED dock
+/// (**Home**, **Search**, **Playlists**), morphing **Mini-Player**
 /// docked above, offline banner, and automatic RAM synced-lyrics prefetching.
 class ConnectedMainShell extends ConsumerStatefulWidget {
   /// Creates a [ConnectedMainShell].
@@ -57,7 +56,6 @@ class _ConnectedMainShellState extends ConsumerState<ConnectedMainShell>
   int? _lastTappedTab;
   DateTime? _lastTabTapAt;
   final ValueNotifier<int> _homeScrollTopSignal = ValueNotifier<int>(0);
-  final ValueNotifier<int> _libraryScrollTopSignal = ValueNotifier<int>(0);
   final ValueNotifier<int> _searchFocusSignal = ValueNotifier<int>(0);
   final ValueNotifier<String?> _sharedSearchQuery = ValueNotifier<String?>(
     null,
@@ -78,8 +76,6 @@ class _ConnectedMainShellState extends ConsumerState<ConnectedMainShell>
       if (index == 0) {
         _homeScrollTopSignal.value += 1;
       } else if (index == 1) {
-        _libraryScrollTopSignal.value += 1;
-      } else if (index == 2) {
         _searchFocusSignal.value += 1;
       }
     }
@@ -127,7 +123,7 @@ class _ConnectedMainShellState extends ConsumerState<ConnectedMainShell>
     if (!mounted || shared == null) return;
     if (shared.kind == SharedContentKind.searchText) {
       _sharedSearchQuery.value = shared.value;
-      _selectTab(2);
+      _selectTab(1);
       _searchFocusSignal.value += 1;
       return;
     }
@@ -224,6 +220,22 @@ class _ConnectedMainShellState extends ConsumerState<ConnectedMainShell>
                   icon: const Icon(FluteIcons.playlistAdd),
                   label: const Text('Add to Playlist'),
                 ),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    Navigator.of(sheetContext).pop();
+                    unawaited(
+                      performSharedLinkAction(
+                        context,
+                        ref,
+                        account: widget.account,
+                        url: shared.value,
+                        action: SharedLinkAction.addToFavorites,
+                      ),
+                    );
+                  },
+                  icon: const Icon(FluteIcons.heart),
+                  label: const Text('Add to Favorites'),
+                ),
               ],
             ],
           ),
@@ -237,12 +249,12 @@ class _ConnectedMainShellState extends ConsumerState<ConnectedMainShell>
       return;
     }
     if (route == 'search') {
-      _selectTab(2);
+      _selectTab(1);
       _searchFocusSignal.value += 1;
       return;
     }
     if (route == 'favorites') {
-      _selectTab(3);
+      _selectTab(2);
       Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => SmartPlaylistDetailScreen(
@@ -264,7 +276,7 @@ class _ConnectedMainShellState extends ConsumerState<ConnectedMainShell>
     if (route.startsWith('playlist:')) {
       final int? id = int.tryParse(route.substring(9));
       if (id != null) {
-        _selectTab(3);
+        _selectTab(2);
         Navigator.of(context).push(
           MaterialPageRoute<void>(
             builder: (_) =>
@@ -280,7 +292,6 @@ class _ConnectedMainShellState extends ConsumerState<ConnectedMainShell>
     _tabTransition.dispose();
     unawaited(_shareSubscription?.cancel());
     _homeScrollTopSignal.dispose();
-    _libraryScrollTopSignal.dispose();
     _searchFocusSignal.dispose();
     _sharedSearchQuery.dispose();
     WidgetsBinding.instance.removeObserver(this);
@@ -492,17 +503,12 @@ class _ConnectedMainShellState extends ConsumerState<ConnectedMainShell>
                             children: <Widget>[
                               HomeScreen(
                                 account: widget.account,
-                                onOpenSearch: () => _selectTab(2),
-                                onOpenLibrary: () => _selectTab(1),
+                                onOpenSearch: () => _selectTab(1),
+                                onOpenPlaylists: () => _selectTab(2),
                                 scrollToTopTrigger: _homeScrollTopSignal,
-                              ),
-                              LibraryScreen(
-                                account: widget.account,
-                                scrollToTopTrigger: _libraryScrollTopSignal,
                               ),
                               SearchScreen(
                                 account: widget.account,
-                                onSwitchToLibrary: () => _selectTab(1),
                                 focusSearchTrigger: _searchFocusSignal,
                                 sharedSearchQuery: _sharedSearchQuery,
                               ),

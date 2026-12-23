@@ -48,4 +48,4 @@ All contributors and AI agents working on **Flute** (`com.flute.app`) MUST obey 
 
 ## Code Standards
 - Maintain strict null-safety and strong typing everywhere (`dynamic` avoided unless interfacing with untyped external JSON boundaries).
-- Keep feature modules organized under `lib/features/` (`onboarding`, `library`, `playlists`, `player`), core utilities under `lib/core/`, cloud abstractions under `lib/cloud_providers/`, and playback logic under `lib/audio/`.
+- Keep feature modules organized under `lib/features/` (`onboarding`, `home`, `search`, `playlists`, `player`, `settings` — following the 3-tab `Home`, `Search`, `Playlists` shell without MP3 upload UI), core utilities under `lib/core/`, cloud abstractions under `lib/cloud_providers/`, and playback logic under `lib/audio/`.

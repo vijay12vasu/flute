@@ -21,7 +21,6 @@ import 'package:flute/core/network/connectivity_service.dart';
 import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/core/providers/connectivity_providers.dart';
 import 'package:flute/features/home/presentation/home_screen.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
 import 'package:flute/features/player/presentation/mini_player_bar.dart';
 import 'package:flute/features/search/presentation/search_screen.dart';
 import 'package:flute/main.dart';
@@ -305,12 +304,6 @@ class _StubPlayerAdapter implements AudioPlayerAdapter {
   }
 }
 
-class _EmptyFilePicker implements AudioFilePicker {
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async =>
-      const <CloudUploadRequest>[];
-}
-
 void main() {
   testWidgets(
     'Home greeting stays above the first Quick Pick at 412x915 and 360x640',
@@ -366,7 +359,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWithValue(handler),
           ],
           child: MaterialApp(
@@ -374,7 +366,7 @@ void main() {
               body: HomeScreen(
                 account: account,
                 onOpenSearch: () {},
-                onOpenLibrary: () {},
+                onOpenPlaylists: () {},
               ),
             ),
           ),
@@ -405,7 +397,7 @@ void main() {
   );
 
   testWidgets(
-    'Home & Library redesign: Quick Picks, Mood Mixes, Library Vault filters on 360x640',
+    'Home & 3-tab shell: Quick Picks, Mood Mixes, and Playlists render on 360x640',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1.0;
@@ -513,7 +505,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWith((Ref ref) {
               ref.onDispose(handler.dispose);
               return handler;
@@ -582,45 +573,32 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
       expect(find.byType(SearchScreen), findsOneWidget);
 
-      // Switch to Library Vault tab
-      await tester.tap(find.text('Library'));
+      // 3-tab dock has Home, Search, Playlists (no Library tab)
+      final Finder dock = find.byKey(
+        const ValueKey<String>('flute_navigation_dock'),
+      );
+      expect(
+        find.descendant(of: dock, matching: find.text('Library')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: dock, matching: find.text('Playlists')),
+        findsOneWidget,
+      );
+
+      // Switch to Playlists tab cleanly
+      await tester.tap(
+        find.descendant(of: dock, matching: find.text('Playlists')),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
 
-      // Drive & Pasted URL tracks visible; online playlist-only track strictly hidden
-      expect(find.text('Aurora Drive Song'), findsOneWidget);
-      expect(find.text('Vault Direct Track'), findsOneWidget);
-      expect(find.text('Playlist Only Search Hit'), findsNothing);
-
-      // Compact action strip + filter chips work without overflow; no open Sync/Backup/Build a Mix clutter
+      expect(find.text('Favorites'), findsOneWidget);
+      expect(find.byTooltip('Account & Settings'), findsWidgets);
       expect(find.text('Build a Mix'), findsNothing);
       expect(find.text('Sync Cloud Library'), findsNothing);
       expect(find.text('Backup Playlists & Favorites'), findsNothing);
       expect(find.text('Restore Backup (flute_backup.json)'), findsNothing);
-      expect(find.text('Play All'), findsOneWidget);
-      expect(find.text('Shuffle'), findsOneWidget);
-      expect(find.text('Upload MP3'), findsOneWidget);
-      expect(find.text('Paste Link'), findsOneWidget);
-
-      await tester.tap(find.text('Drive Songs'));
-      await tester.pump();
-      expect(find.text('Aurora Drive Song'), findsOneWidget);
-      expect(find.text('Vault Direct Track'), findsNothing);
-
-      await tester.tap(find.text('Pasted URLs'));
-      await tester.pump();
-      expect(find.text('Aurora Drive Song'), findsNothing);
-      expect(find.text('Vault Direct Track'), findsOneWidget);
-
-      await tester.tap(find.text('Favorites'));
-      await tester.pump();
-      expect(find.text('Aurora Drive Song'), findsOneWidget);
-      expect(find.text('Vault Direct Track'), findsNothing);
-
-      await tester.tap(find.text('All Vault'));
-      await tester.pump();
-      expect(find.text('Aurora Drive Song'), findsOneWidget);
-      expect(find.text('Vault Direct Track'), findsOneWidget);
 
       expect(tester.takeException(), isNull);
     },

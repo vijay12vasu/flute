@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:flute/audio/flute_audio_handler.dart';
 import 'package:flute/audio/audio_player_adapter.dart';
+import 'package:flute/audio/playable_track.dart';
 import 'package:flute/audio/playback_providers.dart';
 import 'package:flute/audio/queue_manager.dart';
 import 'package:flute/audio/stream_source_resolver.dart';
@@ -23,9 +24,11 @@ import 'package:flute/core/database/playlist_repository.dart';
 import 'package:flute/core/network/connectivity_service.dart';
 import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/core/providers/connectivity_providers.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
+import 'package:flute/features/onboarding/presentation/navigation_dock.dart';
 import 'package:flute/features/player/presentation/mini_player_bar.dart';
+import 'package:flute/features/player/presentation/now_playing_screen.dart';
 import 'package:flute/features/playlists/presentation/playlist_detail_screen.dart';
+import 'package:flute/features/search/presentation/artist_album_screen.dart';
 import 'package:flute/main.dart';
 import 'package:flute/online_music/online_music.dart';
 import 'package:flute/stream_links/stream_link_models.dart';
@@ -362,12 +365,6 @@ class _OnlineConn implements ConnectivityService {
   Stream<bool> get onStatusChanged => const Stream<bool>.empty();
 }
 
-class _EmptyPicker implements AudioFilePicker {
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async =>
-      const <CloudUploadRequest>[];
-}
-
 void main() {
   testWidgets(
     'Search source chips, strict empty state CTA, Paste Link import, and Now Playing Lyrics/Equalizer/Speed work cleanly on 360x640',
@@ -427,7 +424,6 @@ void main() {
             onlineMusicProvider.overrideWithValue(onlineProvider),
             lrclibLyricsServiceProvider.overrideWithValue(lyricsService),
             connectivityServiceProvider.overrideWithValue(_OnlineConn()),
-            audioFilePickerProvider.overrideWithValue(_EmptyPicker()),
             audioHandlerProvider.overrideWith((Ref ref) {
               ref.onDispose(handler.dispose);
               return handler;
@@ -456,7 +452,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 420));
       await tester.pump();
       expect(find.text('No matching songs found'), findsOneWidget);
-      expect(find.text('Open Library'), findsOneWidget);
+      expect(find.text('Open Library'), findsNothing);
+      expect(find.text('Paste Link'), findsOneWidget);
 
       // Paste Link YouTube playlist import -> creates playlist in Drift
       await tester.tap(find.byTooltip('Paste Link'));
@@ -645,6 +642,178 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Starlight Pulse'), findsNothing);
 
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test('NowPlayingScreen.parseArtists parses multi-artist credits cleanly', () {
+    expect(NowPlayingScreen.parseArtists('Arijit Singh - Topic'), <String>[
+      'Arijit Singh',
+    ]);
+    expect(
+      NowPlayingScreen.parseArtists('Arijit Singh, Shilpa Rao feat. Pritam'),
+      <String>['Arijit Singh', 'Shilpa Rao', 'Pritam'],
+    );
+    expect(
+      NowPlayingScreen.parseArtists('Anirudh & Jonita Gandhi ft. Brodha V'),
+      <String>['Anirudh', 'Jonita Gandhi', 'Brodha V'],
+    );
+    expect(NowPlayingScreen.parseArtists('Unknown Artist'), isEmpty);
+    expect(
+      NowPlayingScreen.parseArtists('Arijit Singh, Unknown Artist'),
+      <String>['Arijit Singh'],
+    );
+  });
+
+  testWidgets(
+    'NowPlayingScreen tappable artist navigates cleanly on 360x640, shows picker for multi-artist, ignores Unknown Artist, and NavigationDock has zero BackdropFilter',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final AppDatabase db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final _TestCloudProvider cloudProvider = _TestCloudProvider();
+      final CloudProviderRegistry registry = CloudProviderRegistry(
+        <CloudStorageProvider>[cloudProvider],
+      );
+      final _TestMultiSourceProvider onlineProvider = _TestMultiSourceProvider();
+      final LibraryRepository libRepo = LibraryRepository(
+        database: db,
+        registry: registry,
+        streamLinks: StreamLinkResolverRegistry(const <StreamLinkResolver>[]),
+        onlineMusic: onlineProvider,
+      );
+      final CloudAccount account = await libRepo.connectAccount(
+        CloudProviderType.googleDrive,
+      );
+
+      final _TestPlayerAdapter player = _TestPlayerAdapter();
+      final FluteAudioHandler handler = FluteAudioHandler(
+        streamResolver: LibraryStreamSourceResolver(libRepo),
+        playerAdapter: player,
+        queueManager: QueueManager(),
+      );
+
+      int trackCounter = 0;
+      Future<void> pumpNowPlayingWithArtist(String artist) async {
+        trackCounter += 1;
+        final Track saved = await libRepo.addOnlineTrack(
+          cloudAccountId: account.id,
+          cloudType: account.cloudType,
+          track: OnlineTrackResult(
+            providerId: OnlineSourceProviders.jiosaavn,
+            remoteId: 'single-$trackCounter',
+            title: 'Midnight Horizon',
+            artist: artist,
+            album: 'Singles',
+            durationMs: 215000,
+            encryptedMediaUrl: 'enc-horizon-$trackCounter',
+          ),
+        );
+        await handler.playTracks(<PlayableTrack>[
+          PlayableTrack.fromTrack(saved),
+        ]);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              appDatabaseProvider.overrideWithValue(db),
+              cloudProviderRegistryProvider.overrideWithValue(registry),
+              onlineMusicProvider.overrideWithValue(onlineProvider),
+              lrclibLyricsServiceProvider.overrideWithValue(
+                LrclibLyricsService(
+                  httpClientFactory: () => MockClient(
+                    (http.Request _) async => http.Response('[]', 404),
+                  ),
+                ),
+              ),
+              audioHandlerProvider.overrideWith((Ref ref) {
+                ref.onDispose(handler.dispose);
+                return handler;
+              }),
+            ],
+            child: const MaterialApp(home: NowPlayingScreen()),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+
+      // 1. Single artist -> direct navigation to ArtistAlbumScreen + docked MiniPlayerBar
+      await pumpNowPlayingWithArtist('Aria Vox');
+      final Finder artistButton = find.byKey(
+        const ValueKey<String>('now_playing_artist_button'),
+      );
+      expect(artistButton, findsOneWidget);
+      await tester.ensureVisible(artistButton);
+      await tester.tap(artistButton);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ArtistAlbumScreen), findsOneWidget);
+      expect(find.text('Top Tracks'), findsOneWidget);
+      expect(find.byType(MiniPlayerBar), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Navigate back cleanly to NowPlayingScreen
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(NowPlayingScreen), findsOneWidget);
+
+      // 2. Multi-artist -> compact bottom sheet picker -> choose specific artist
+      await pumpNowPlayingWithArtist('Arijit Singh, Shilpa Rao feat. Pritam');
+      await tester.tap(artistButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Artists'), findsOneWidget);
+      expect(find.text('Arijit Singh'), findsOneWidget);
+      expect(find.text('Shilpa Rao'), findsOneWidget);
+      expect(find.text('Pritam'), findsOneWidget);
+      await tester.tap(find.text('Shilpa Rao'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ArtistAlbumScreen), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ArtistAlbumScreen),
+          matching: find.text('Shilpa Rao'),
+        ),
+        findsAtLeastNWidgets(1),
+      );
+      expect(tester.takeException(), isNull);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      // 3. Unknown Artist -> non-tappable
+      await pumpNowPlayingWithArtist('Unknown Artist');
+      expect(artistButton, findsNothing);
+      expect(find.text('Unknown Artist'), findsOneWidget);
+      await tester.tap(find.text('Unknown Artist'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ArtistAlbumScreen), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      // 4. NavigationDock has zero BackdropFilter descendants
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: NavigationDock(selectedIndex: 0, onSelect: (_) {}),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(NavigationDock),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+      );
       expect(tester.takeException(), isNull);
     },
   );

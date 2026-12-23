@@ -22,7 +22,6 @@ import '../../../core/widgets/online_track_artwork.dart';
 import '../../../core/widgets/top_floating_pill.dart';
 import '../../../online_music/online_music_models.dart';
 import '../../../stream_links/stream_link_models.dart';
-import '../../library/presentation/library_providers.dart';
 import '../../playlists/presentation/playlist_detail_screen.dart';
 import '../../playlists/presentation/playlist_providers.dart';
 import '../../search/presentation/search_providers.dart';
@@ -37,13 +36,13 @@ class HomeScreen extends ConsumerStatefulWidget {
     super.key,
     required this.account,
     required this.onOpenSearch,
-    required this.onOpenLibrary,
+    this.onOpenPlaylists,
     this.scrollToTopTrigger,
   });
 
   final CloudAccount account;
   final VoidCallback onOpenSearch;
-  final VoidCallback onOpenLibrary;
+  final VoidCallback? onOpenPlaylists;
   final ValueListenable<int>? scrollToTopTrigger;
 
   @override
@@ -468,16 +467,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ),
                 ),
-                TextButton(
-                  onPressed: widget.onOpenLibrary,
-                  child: const Text(
-                    'Vault',
-                    style: TextStyle(
-                      color: AuroraColors.coolGrey,
-                      fontWeight: FontWeight.w600,
+                if (widget.onOpenPlaylists != null)
+                  TextButton(
+                    onPressed: widget.onOpenPlaylists,
+                    child: const Text(
+                      'Playlists',
+                      style: TextStyle(
+                        color: AuroraColors.coolGrey,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
               ],
             ),
           ),
@@ -500,7 +500,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                     SizedBox(height: 6),
                     Text(
-                      'Tap any Mood Vibe above, search online songs, or upload tracks into your Drive Vault.',
+                      'Tap any Mood Vibe above or search online songs to start listening.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: AuroraColors.mutedSlate,

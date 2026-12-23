@@ -27,7 +27,6 @@ import 'package:flute/core/database/playlist_repository.dart';
 import 'package:flute/core/network/connectivity_service.dart';
 import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/core/providers/connectivity_providers.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
 import 'package:flute/features/player/presentation/mini_player_bar.dart';
 import 'package:flute/features/search/presentation/artist_album_screen.dart';
 import 'package:flute/features/search/presentation/search_screen.dart';
@@ -125,13 +124,6 @@ class _FakeCloudProvider implements CloudStorageProvider {
   @override
   Future<String?> loadMetadataFile({required String fileName}) async =>
       metadataFiles[fileName];
-}
-
-class _StubAudioPicker implements AudioFilePicker {
-  List<CloudUploadRequest> nextFiles = const <CloudUploadRequest>[];
-
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async => nextFiles;
 }
 
 class _RecordingPlayerAdapter implements AudioPlayerAdapter {
@@ -710,15 +702,6 @@ void main() {
       final CloudProviderRegistry cloudRegistry = CloudProviderRegistry(
         <CloudStorageProvider>[_FakeCloudProvider()],
       );
-      final _StubAudioPicker picker = _StubAudioPicker()
-        ..nextFiles = const <CloudUploadRequest>[
-          CloudUploadRequest(
-            sourceFilePath: '/device/music/road_trip.mp3',
-            fileName: 'road_trip.mp3',
-            title: 'Road Trip Anthem',
-            durationMs: 190000,
-          ),
-        ];
       final _GlobalFakeMusicProvider onlineProvider =
           _GlobalFakeMusicProvider();
       final LibraryRepository libRepo = LibraryRepository(
@@ -741,7 +724,6 @@ void main() {
             cloudProviderRegistryProvider.overrideWithValue(cloudRegistry),
             onlineMusicProvider.overrideWithValue(onlineProvider),
             connectivityServiceProvider.overrideWithValue(_OnlineConn()),
-            audioFilePickerProvider.overrideWithValue(picker),
             audioHandlerProvider.overrideWith((Ref ref) {
               ref.onDispose(handler.dispose);
               return handler;
@@ -752,24 +734,19 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // 1. Continue as Guest cleanly
+      // 1. Continue as Guest cleanly (3 tabs: Home, Search, Playlists)
       await tester.tap(find.text('Continue as Guest'));
       await tester.pumpAndSettle();
       expect(find.text('Device Mode'), findsOneWidget);
-      expect(find.text('Home'), findsOneWidget);
-      expect(find.text('Search'), findsOneWidget);
-      expect(find.text('Library'), findsOneWidget);
-      expect(find.text('Playlists'), findsOneWidget);
+      final Finder dock = find.byKey(
+        const ValueKey<String>('flute_navigation_dock'),
+      );
+      expect(find.descendant(of: dock, matching: find.text('Home')), findsOneWidget);
+      expect(find.descendant(of: dock, matching: find.text('Search')), findsOneWidget);
+      expect(find.descendant(of: dock, matching: find.text('Library')), findsNothing);
+      expect(find.descendant(of: dock, matching: find.text('Playlists')), findsOneWidget);
 
-      // 2. Add Local MP3 in Guest Mode inside Library
-      await tester.tap(find.text('Library'));
-      await tester.pumpAndSettle();
-      expect(find.text('Local MP3s'), findsOneWidget);
-      await tester.tap(find.text('Add MP3'));
-      await tester.pumpAndSettle();
-      expect(find.text('Road Trip Anthem'), findsOneWidget);
-
-      // 3. Global Search hides source filters & badges, opens Artist View
+      // 2. Global Search hides source filters & badges, opens Artist View
       await tester.tap(
         find.descendant(
           of: find.byKey(const ValueKey<String>('flute_navigation_dock')),

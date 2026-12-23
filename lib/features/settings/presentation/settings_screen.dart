@@ -14,7 +14,6 @@ import '../../../core/theme/aurora_colors.dart';
 import '../../../core/widgets/aurora_glass.dart';
 import '../../../core/widgets/top_floating_pill.dart';
 import '../../../stream_links/stream_link_models.dart';
-import '../../library/presentation/library_providers.dart';
 import '../../onboarding/presentation/auth_session_provider.dart';
 
 /// Fetches the connected cloud provider's storage quota.

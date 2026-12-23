@@ -20,7 +20,6 @@ import 'package:flute/core/database/library_repository.dart';
 import 'package:flute/core/network/connectivity_service.dart';
 import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/core/providers/connectivity_providers.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
 import 'package:flute/features/player/presentation/mini_player_bar.dart';
 import 'package:flute/main.dart';
 
@@ -152,13 +151,6 @@ class _TestCloudProvider implements CloudStorageProvider {
   }
 }
 
-class _FakeAudioFilePicker implements AudioFilePicker {
-  List<CloudUploadRequest> filesToReturn = const <CloudUploadRequest>[];
-
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async => filesToReturn;
-}
-
 class _TestPlayerAdapter implements AudioPlayerAdapter {
   final StreamController<FluteProcessingState> _proc =
       StreamController<FluteProcessingState>.broadcast();
@@ -280,7 +272,6 @@ class _AlwaysOnlineConnectivityService implements ConnectivityService {
 Future<ProviderScope> _buildTestApp({
   required AppDatabase db,
   required _TestCloudProvider cloud,
-  required _FakeAudioFilePicker picker,
   required _TestPlayerAdapter player,
 }) async {
   final CloudProviderRegistry registry = CloudProviderRegistry(
@@ -300,7 +291,6 @@ Future<ProviderScope> _buildTestApp({
     overrides: [
       appDatabaseProvider.overrideWithValue(db),
       cloudProviderRegistryProvider.overrideWithValue(registry),
-      audioFilePickerProvider.overrideWithValue(picker),
       connectivityServiceProvider.overrideWithValue(
         _AlwaysOnlineConnectivityService(),
       ),
@@ -325,14 +315,12 @@ void main() {
       final AppDatabase db = AppDatabase(NativeDatabase.memory());
       addTearDown(() => tester.runAsync(db.close));
       final _TestCloudProvider cloud = _TestCloudProvider();
-      final _FakeAudioFilePicker picker = _FakeAudioFilePicker();
       final _TestPlayerAdapter player = _TestPlayerAdapter();
 
       await tester.pumpWidget(
         await _buildTestApp(
           db: db,
           cloud: cloud,
-          picker: picker,
           player: player,
         ),
       );
@@ -358,83 +346,30 @@ void main() {
       final AppDatabase db = AppDatabase(NativeDatabase.memory());
       addTearDown(() => tester.runAsync(db.close));
       final _TestCloudProvider cloud = _TestCloudProvider();
-      final _FakeAudioFilePicker picker = _FakeAudioFilePicker()
-        ..filesToReturn = const <CloudUploadRequest>[
-          CloudUploadRequest(
-            sourceFilePath: '/tmp/midnight.mp3',
-            fileName: 'midnight.mp3',
-            title: 'Midnight Echo',
-          ),
-        ];
       final _TestPlayerAdapter player = _TestPlayerAdapter();
 
       await tester.pumpWidget(
         await _buildTestApp(
           db: db,
           cloud: cloud,
-          picker: picker,
           player: player,
         ),
       );
       await tester.pumpAndSettle();
 
-      // Connect Google Drive from Onboarding -> lands on Home, switch to Library Vault
+      // Connect Google Drive from Onboarding -> lands on Home Quick Picks
       await tester.ensureVisible(find.text('Continue with Google'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue with Google'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Library'));
-      await tester.pumpAndSettle();
 
-      // Connected Library screen renders synced tracks
-      expect(find.text('Library'), findsWidgets);
-      expect(find.text('Aurora Skies'), findsOneWidget);
-      expect(find.text('Blue Nebula'), findsOneWidget);
+      // 3-tab dock shows Home, Search, Playlists (no Library)
+      expect(find.text('Library'), findsNothing);
+      expect(find.text('Aurora Skies'), findsWidgets);
+      expect(find.text('Blue Nebula'), findsWidgets);
 
-      // Search filters track list
-      await tester.enterText(find.byType(TextField), 'Nebula');
-      await tester.pumpAndSettle();
-      expect(find.text('Blue Nebula'), findsOneWidget);
-      expect(find.text('Aurora Skies'), findsNothing);
-
-      // Clear search & sort A–Z via Sort menu
-      await tester.tap(find.byTooltip('Clear search'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.textContaining('Sort:'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('A–Z'));
-      await tester.pumpAndSettle();
-      expect(find.text('Aurora Skies'), findsOneWidget);
-
-      // Upload MP3 shows post-upload local copy deletion notice
-      await tester.tap(find.text('Upload MP3'));
-      await tester.pumpAndSettle();
-      expect(
-        find.textContaining('safe to delete the local copy from your phone'),
-        findsOneWidget,
-      );
-      await tester.scrollUntilVisible(
-        find.text('Midnight Echo'),
-        120,
-        scrollable: find.descendant(
-          of: find.byType(RefreshIndicator),
-          matching: find.byType(Scrollable),
-        ),
-      );
-      await tester.pump();
-      expect(find.text('Midnight Echo'), findsOneWidget);
-
-      // Scroll back up to and tap track to start playback and reveal floating Mini-Player
-      await tester.scrollUntilVisible(
-        find.text('Aurora Skies'),
-        -120,
-        scrollable: find.descendant(
-          of: find.byType(RefreshIndicator),
-          matching: find.byType(Scrollable),
-        ),
-      );
-      await tester.pump();
-      await tester.tap(find.text('Aurora Skies'));
+      // Tap track from Home Quick Picks to start playback and reveal floating Mini-Player
+      await tester.tap(find.text('Aurora Skies').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.byTooltip('Pause'), findsOneWidget);
@@ -464,7 +399,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
 
       // Switch to Playlists tab and create a playlist
-      await tester.tap(find.text('Playlists'));
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const ValueKey<String>('flute_navigation_dock')),
+          matching: find.text('Playlists'),
+        ),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       await tester.tap(find.text('New'));
@@ -482,12 +422,12 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 50));
+      await tester.pump(const Duration(seconds: 4));
     },
   );
 
   testWidgets(
-    'Onboarding and Library render cleanly on standard 412x915 screen',
+    'Onboarding and Home render cleanly on standard 412x915 screen',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1.0;
@@ -497,14 +437,12 @@ void main() {
       final AppDatabase db = AppDatabase(NativeDatabase.memory());
       addTearDown(() => tester.runAsync(db.close));
       final _TestCloudProvider cloud = _TestCloudProvider();
-      final _FakeAudioFilePicker picker = _FakeAudioFilePicker();
       final _TestPlayerAdapter player = _TestPlayerAdapter();
 
       await tester.pumpWidget(
         await _buildTestApp(
           db: db,
           cloud: cloud,
-          picker: picker,
           player: player,
         ),
       );
@@ -515,10 +453,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Continue with Google'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Library'));
-      await tester.pumpAndSettle();
 
-      expect(find.text('Aurora Skies'), findsOneWidget);
+      expect(find.text('Aurora Skies'), findsWidgets);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 50));

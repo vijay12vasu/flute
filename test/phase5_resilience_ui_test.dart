@@ -319,14 +319,11 @@ void main() {
       await connectivity.checkOnline();
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Library'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Deleted Song'));
+      await tester.tap(find.text('Deleted Song').first);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 350));
 
-      expect(find.text('Deleted Song'), findsWidgets);
-      expect(find.textContaining('Tap to retry'), findsOneWidget);
+      expect(find.textContaining('unavailable'), findsOneWidget);
       expect(find.text('Surviving Song'), findsWidgets);
 
       await tester.pumpWidget(const SizedBox.shrink());

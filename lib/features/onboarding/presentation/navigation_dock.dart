@@ -4,7 +4,7 @@ import '../../../core/theme/flute_icons.dart';
 import '../../../core/theme/aurora_colors.dart';
 import '../../../core/widgets/aurora_glass.dart';
 
-/// Floating navigation for the four main sections.
+/// Floating navigation for the three main sections.
 class NavigationDock extends StatelessWidget {
   const NavigationDock({
     super.key,
@@ -21,11 +21,6 @@ class NavigationDock extends StatelessWidget {
       label: 'Home',
       icon: FluteIcons.home,
       selectedIcon: FluteIcons.homeFill,
-    ),
-    (
-      label: 'Library',
-      icon: FluteIcons.library,
-      selectedIcon: FluteIcons.libraryFill,
     ),
     (
       label: 'Search',
@@ -46,9 +41,7 @@ class NavigationDock extends StatelessWidget {
       height: 64,
       child: AuroraLiquidGlassOverlay(
         borderRadius: 32,
-        sigma: 6,
-        tintColor: AuroraColors.frostedGlass,
-        fillAlpha: 0.92,
+        fillAlpha: 0.95,
         padding: const EdgeInsets.all(4),
         child: Row(
           children: List<Widget>.generate(_tabs.length, (int index) {

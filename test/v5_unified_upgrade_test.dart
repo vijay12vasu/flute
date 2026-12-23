@@ -21,8 +21,6 @@ import 'package:flute/core/security/secure_storage_service.dart';
 import 'package:flute/core/widgets/aurora_glass.dart';
 import 'package:flute/core/theme/flute_icons.dart';
 import 'package:flute/features/home/presentation/home_screen.dart';
-import 'package:flute/features/library/audio_file_picker.dart';
-import 'package:flute/features/library/presentation/library_screen.dart';
 import 'package:flute/features/player/presentation/lyrics_panel.dart';
 import 'package:flute/features/player/presentation/now_playing_screen.dart';
 import 'package:flute/features/player/presentation/up_next_queue_sheet.dart';
@@ -146,12 +144,6 @@ class _OnlineConnectivity implements ConnectivityService {
 
   @override
   void dispose() {}
-}
-
-class _EmptyFilePicker implements AudioFilePicker {
-  @override
-  Future<List<CloudUploadRequest>> pickAudioFiles() async =>
-      const <CloudUploadRequest>[];
 }
 
 class _FakePlayerAdapter implements AudioPlayerAdapter {
@@ -820,7 +812,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWithValue(handler),
           ],
           child: MaterialApp(
@@ -876,7 +867,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWithValue(handler),
           ],
           child: MaterialApp(
@@ -920,7 +910,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWithValue(handler),
           ],
           child: MaterialApp(
@@ -928,7 +917,7 @@ void main() {
               body: HomeScreen(
                 account: account,
                 onOpenSearch: () {},
-                onOpenLibrary: () {},
+                onOpenPlaylists: () {},
               ),
             ),
           ),
@@ -960,30 +949,6 @@ void main() {
       await tester.pump();
       expect(find.text('Jump back in'), findsOneWidget);
 
-      // Library Vault renders 'Your Vault' + tabular track count badge without overflow
-      await tester.pumpWidget(
-        ProviderScope(
-          key: const ValueKey<String>('scope-library'),
-          overrides: [
-            appDatabaseProvider.overrideWithValue(db),
-            cloudProviderRegistryProvider.overrideWithValue(cloudRegistry),
-            secureStorageServiceProvider.overrideWithValue(_MemSecureStorage()),
-            onlineMusicProvider.overrideWithValue(fakeOnline),
-            connectivityServiceProvider.overrideWithValue(
-              _OnlineConnectivity(),
-            ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
-            audioHandlerProvider.overrideWithValue(handler),
-          ],
-          child: MaterialApp(
-            home: Scaffold(body: LibraryScreen(account: account)),
-          ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(find.text('Your Vault'), findsOneWidget);
-
       // SearchScreen renders numbered Trending Now list on 360x640
       await tester.pumpWidget(
         ProviderScope(
@@ -996,7 +961,6 @@ void main() {
             connectivityServiceProvider.overrideWithValue(
               _OnlineConnectivity(),
             ),
-            audioFilePickerProvider.overrideWithValue(_EmptyFilePicker()),
             audioHandlerProvider.overrideWithValue(handler),
           ],
           child: MaterialApp(

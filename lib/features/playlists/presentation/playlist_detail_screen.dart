@@ -241,7 +241,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                         ),
                         title: const Text('Add Songs'),
                         subtitle: const Text(
-                          'Add tracks from your Library or Vault',
+                          'Add from your saved songs & Favorites',
                           style: TextStyle(
                             color: AuroraColors.mutedSlate,
                             fontSize: 12,
@@ -487,7 +487,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
         backgroundColor: Theme.of(dialogContext).colorScheme.surface,
         title: Text("Delete '${detail.playlist.name}'?"),
         content: const Text(
-          'This removes the playlist and its song order. Uploaded Drive MP3s remain safe in Library and Drive.',
+          'This removes the playlist and its song order. Saved tracks stay in your account backup.',
         ),
         actions: <Widget>[
           TextButton(
@@ -1375,7 +1375,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                                 ),
                                 const SizedBox(height: 8),
                                 const Text(
-                                  'Add songs from your library or Online Search.',
+                                  'Add songs from Online Search or your saved tracks.',
                                   style: TextStyle(
                                     color: AuroraColors.mutedSlate,
                                   ),
@@ -2399,7 +2399,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                           children: <Widget>[
                             const Expanded(
                               child: Text(
-                                'Add Songs from Library',
+                                'Add Saved Songs',
                                 style: TextStyle(
                                   color: AuroraColors.crispLight,
                                   fontWeight: FontWeight.w700,
@@ -2421,7 +2421,7 @@ class _PlaylistDetailScreenState extends ConsumerState<PlaylistDetailScreen> {
                             child: Padding(
                               padding: EdgeInsets.all(24),
                               child: Text(
-                                'Your library has no tracks yet. Upload songs first.',
+                                'No saved tracks yet. Search and play or favorite songs first.',
                                 style: TextStyle(
                                   color: AuroraColors.mutedSlate,
                                 ),
