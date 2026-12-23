@@ -1,5 +1,8 @@
 # Changelog
 
+## v1.0.3 (2026-12-23)
+- Updated the empty Search screen layout so **Recent played** appears above **Trending now**, collapsing cleanly without blank space when recent history is empty
+
 ## v1.0.2 (2026-12-23)
 - Streamlined navigation to the 3-tab dock (`Home`, `Search`, `Playlists`), removing the unused Library tab and MP3 upload UI while updating Paste Link and Share → Flute actions
 - Added typo-tolerant artist/author search with automatic canonical top-songs expansion
