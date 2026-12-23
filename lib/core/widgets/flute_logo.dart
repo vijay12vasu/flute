@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'flute_logo_mark.dart';
 
-/// Custom-painted glowing infinity-loop waveform logo mark for Flute.
+/// Brand mark widget displaying Flute's 5-bar diamond soundwave emblem.
 class FluteLogo extends StatelessWidget {
   /// Creates an [FluteLogo].
   const FluteLogo({super.key, this.size = 76, this.glowStrength = 1.0});
