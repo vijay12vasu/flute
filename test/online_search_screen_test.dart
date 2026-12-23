@@ -16,6 +16,7 @@ import 'package:flute/cloud_providers/cloud_provider_registry.dart';
 import 'package:flute/cloud_providers/cloud_storage_provider.dart';
 import 'package:flute/core/database/app_database.dart';
 import 'package:flute/core/database/library_repository.dart';
+import 'package:flute/core/database/recent_search_repository.dart';
 import 'package:flute/core/network/connectivity_service.dart';
 import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/core/providers/connectivity_providers.dart';
@@ -24,6 +25,7 @@ import 'package:flute/core/widgets/online_track_artwork.dart';
 import 'package:flute/features/onboarding/presentation/connected_main_shell.dart';
 import 'package:flute/features/player/presentation/mini_player_bar.dart';
 import 'package:flute/features/search/presentation/artist_album_screen.dart';
+import 'package:flute/features/search/presentation/search_providers.dart';
 import 'package:flute/features/search/presentation/search_screen.dart';
 import 'package:flute/main.dart';
 import 'package:flute/online_music/online_music_models.dart';
@@ -1059,6 +1061,105 @@ void main() {
       final Rect tallMiniRect = tester.getRect(find.byType(MiniPlayerBar));
       final Rect tallNavRect = tester.getRect(dock);
       expect(tallMiniRect.bottom, lessThanOrEqualTo(tallNavRect.top));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Empty Search screen renders Recent played above Trending now on 360x640 and collapses cleanly when cleared',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final AppDatabase db = AppDatabase(NativeDatabase.memory());
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.runAsync(db.close);
+      });
+
+      final _SearchTestCloudProvider cloudProvider = _SearchTestCloudProvider();
+      final CloudProviderRegistry cloudRegistry = CloudProviderRegistry(
+        <CloudStorageProvider>[cloudProvider],
+      );
+      final _FakeOnlineMusicProvider onlineMusic = _FakeOnlineMusicProvider();
+      final StreamLinkResolverRegistry linkRegistry =
+          StreamLinkResolverRegistry(const <StreamLinkResolver>[]);
+      final LibraryRepository libraryRepo = LibraryRepository(
+        database: db,
+        registry: cloudRegistry,
+        streamLinks: linkRegistry,
+        onlineMusic: onlineMusic,
+      );
+      final CloudAccount account = await libraryRepo.connectAccount(
+        CloudProviderType.googleDrive,
+      );
+      await RecentSearchRepository(db).recordTrack(
+        const OnlineTrackResult(
+          providerId: OnlineSourceProviders.jiosaavn,
+          remoteId: 'recent-kesariya',
+          title: 'Kesariya',
+          artist: 'Arijit Singh',
+          durationMs: 268000,
+          encryptedMediaUrl: 'enc-kesariya',
+        ),
+      );
+
+      final _StubPlayerAdapter player = _StubPlayerAdapter();
+      final FluteAudioHandler handler = FluteAudioHandler(
+        streamResolver: LibraryStreamSourceResolver(libraryRepo),
+        playerAdapter: player,
+        queueManager: QueueManager(),
+      );
+      addTearDown(handler.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            cloudProviderRegistryProvider.overrideWithValue(cloudRegistry),
+            streamLinkResolverRegistryProvider.overrideWithValue(linkRegistry),
+            onlineMusicProvider.overrideWithValue(onlineMusic),
+            connectivityServiceProvider.overrideWithValue(
+              _OnlineConnectivity(),
+            ),
+            audioHandlerProvider.overrideWithValue(handler),
+            trendingTracksProvider.overrideWith(
+              (Ref _) async => const <OnlineTrackResult>[
+                OnlineTrackResult(
+                  providerId: OnlineSourceProviders.jiosaavn,
+                  remoteId: 'trend-1',
+                  title: 'Starboy',
+                  artist: 'The Weeknd',
+                  durationMs: 230000,
+                  encryptedMediaUrl: 'enc-starboy',
+                ),
+              ],
+            ),
+          ],
+          child: MaterialApp(home: Scaffold(body: SearchScreen(account: account))),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final Finder recentHeading = find.text('Recent played');
+      final Finder trendingHeading = find.text('Trending now');
+      expect(recentHeading, findsOneWidget);
+      expect(trendingHeading, findsOneWidget);
+
+      final Rect recentPlayedRect = tester.getRect(recentHeading);
+      final Rect topSongsRect = tester.getRect(trendingHeading);
+      expect(recentPlayedRect.top, lessThan(topSongsRect.top));
+      expect(tester.takeException(), isNull);
+
+      // Clearing recent searches removes the section without leaving blank space.
+      await tester.tap(find.text('Clear all'));
+      await tester.pumpAndSettle();
+      expect(recentHeading, findsNothing);
+      final Rect trendingAfterClearRect = tester.getRect(trendingHeading);
+      expect(trendingAfterClearRect.top, lessThan(topSongsRect.top));
       expect(tester.takeException(), isNull);
     },
   );

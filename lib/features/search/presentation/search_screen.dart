@@ -943,164 +943,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         scrollCacheExtent: const ScrollCacheExtent.pixels(600),
         slivers: <Widget>[
-          if (trending.isNotEmpty) ...<Widget>[
-            const SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 6, 16, 8),
-              sliver: SliverToBoxAdapter(
-                child: _SectionHeading('Trending now'),
-              ),
-            ),
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-              sliver: SliverList.builder(
-                addAutomaticKeepAlives: false,
-                itemCount: trending.length.clamp(0, 8),
-                itemBuilder: (BuildContext context, int i) {
-                  final OnlineTrackResult item = trending[i];
-                  final String remoteId = LibraryRepository.onlineRemoteFileId(
-                    item,
-                  );
-                  final Track? existingSaved = savedByRemoteId[remoteId];
-                  final bool isCurrent = currentRemoteFileId == remoteId;
-                  return RepaintBoundary(
-                    child: AuroraSpringPressable(
-                      child: Material(
-                        color: isCurrent
-                            ? Theme.of(context).colorScheme.primary
-                                  .withValues(alpha: 0.10)
-                            : Colors.transparent,
-                        borderRadius: BorderRadius.circular(14),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(14),
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            _recordClickedTrack(item);
-                            ref
-                                .read(playbackControllerProvider.notifier)
-                                .playTracks(trendingQueue, startIndex: i);
-                          },
-                          onLongPress: () =>
-                              _showQuickActionsMenu(item, existingSaved),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 6,
-                            ),
-                            child: Row(
-                              children: <Widget>[
-                                SizedBox(
-                                  width: 26,
-                                  child: Text(
-                                    '${i + 1}',
-                                    textAlign: TextAlign.center,
-                                    style: TextStyle(
-                                      color: i < 3
-                                          ? AuroraColors.electricCoralRose
-                                          : AuroraColors.coolGrey,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: i < 3 ? 17 : 14,
-                                      fontFeatures: tabularNumericFeatures,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Stack(
-                                  alignment: Alignment.center,
-                                  children: <Widget>[
-                                    OnlineTrackArtwork(
-                                      artworkUrl: item.artworkUrl,
-                                      size: 54,
-                                      borderRadius: 10,
-                                      cacheSize: 144,
-                                    ),
-                                    if (isCurrent)
-                                      Container(
-                                        width: 54,
-                                        height: 54,
-                                        decoration: BoxDecoration(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .primary
-                                              .withValues(alpha: 0.30),
-                                          borderRadius: BorderRadius.circular(
-                                            10,
-                                          ),
-                                        ),
-                                        child: Center(
-                                          child: AnimatedMiniEqualizer(
-                                            isPlaying: isPlaybackPlaying,
-                                            size: 16,
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: <Widget>[
-                                      if (isCurrent)
-                                        MarqueeText(
-                                          item.title,
-                                          style: const TextStyle(
-                                            color:
-                                                AuroraColors.electricMintCyan,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 14,
-                                          ),
-                                        )
-                                      else
-                                        Text(
-                                          item.title,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: AuroraColors.crispLight,
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 14,
-                                          ),
-                                        ),
-                                      if (item.artist?.trim().isNotEmpty ??
-                                          false)
-                                        Text(
-                                          item.artist!,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: AuroraColors.mutedSlate,
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                IconButton(
-                                  visualDensity: VisualDensity.compact,
-                                  tooltip: 'More options',
-                                  icon: const Icon(
-                                    Icons.more_vert_rounded,
-                                    color: AuroraColors.mutedSlate,
-                                    size: 19,
-                                  ),
-                                  onPressed: () => _showQuickActionsMenu(
-                                    item,
-                                    existingSaved,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 8)),
-          ],
           if (persistedRecent.isNotEmpty) ...<Widget>[
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 6, 12, 8),
@@ -1271,6 +1113,164 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ),
             const SliverToBoxAdapter(child: SizedBox(height: 12)),
+          ],
+          if (trending.isNotEmpty) ...<Widget>[
+            const SliverPadding(
+              padding: EdgeInsets.fromLTRB(16, 6, 16, 8),
+              sliver: SliverToBoxAdapter(
+                child: _SectionHeading('Trending now'),
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              sliver: SliverList.builder(
+                addAutomaticKeepAlives: false,
+                itemCount: trending.length.clamp(0, 8),
+                itemBuilder: (BuildContext context, int i) {
+                  final OnlineTrackResult item = trending[i];
+                  final String remoteId = LibraryRepository.onlineRemoteFileId(
+                    item,
+                  );
+                  final Track? existingSaved = savedByRemoteId[remoteId];
+                  final bool isCurrent = currentRemoteFileId == remoteId;
+                  return RepaintBoundary(
+                    child: AuroraSpringPressable(
+                      child: Material(
+                        color: isCurrent
+                            ? Theme.of(context).colorScheme.primary
+                                  .withValues(alpha: 0.10)
+                            : Colors.transparent,
+                        borderRadius: BorderRadius.circular(14),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(14),
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            _recordClickedTrack(item);
+                            ref
+                                .read(playbackControllerProvider.notifier)
+                                .playTracks(trendingQueue, startIndex: i);
+                          },
+                          onLongPress: () =>
+                              _showQuickActionsMenu(item, existingSaved),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              children: <Widget>[
+                                SizedBox(
+                                  width: 26,
+                                  child: Text(
+                                    '${i + 1}',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: i < 3
+                                          ? AuroraColors.electricCoralRose
+                                          : AuroraColors.coolGrey,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: i < 3 ? 17 : 14,
+                                      fontFeatures: tabularNumericFeatures,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Stack(
+                                  alignment: Alignment.center,
+                                  children: <Widget>[
+                                    OnlineTrackArtwork(
+                                      artworkUrl: item.artworkUrl,
+                                      size: 54,
+                                      borderRadius: 10,
+                                      cacheSize: 144,
+                                    ),
+                                    if (isCurrent)
+                                      Container(
+                                        width: 54,
+                                        height: 54,
+                                        decoration: BoxDecoration(
+                                          color: Theme.of(context)
+                                              .colorScheme
+                                              .primary
+                                              .withValues(alpha: 0.30),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                        ),
+                                        child: Center(
+                                          child: AnimatedMiniEqualizer(
+                                            isPlaying: isPlaybackPlaying,
+                                            size: 16,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: <Widget>[
+                                      if (isCurrent)
+                                        MarqueeText(
+                                          item.title,
+                                          style: const TextStyle(
+                                            color:
+                                                AuroraColors.electricMintCyan,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 14,
+                                          ),
+                                        )
+                                      else
+                                        Text(
+                                          item.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: AuroraColors.crispLight,
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 14,
+                                          ),
+                                        ),
+                                      if (item.artist?.trim().isNotEmpty ??
+                                          false)
+                                        Text(
+                                          item.artist!,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: AuroraColors.mutedSlate,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                IconButton(
+                                  visualDensity: VisualDensity.compact,
+                                  tooltip: 'More options',
+                                  icon: const Icon(
+                                    Icons.more_vert_rounded,
+                                    color: AuroraColors.mutedSlate,
+                                    size: 19,
+                                  ),
+                                  onPressed: () => _showQuickActionsMenu(
+                                    item,
+                                    existingSaved,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SliverToBoxAdapter(child: SizedBox(height: 8)),
           ],
           const SliverPadding(
             padding: EdgeInsets.fromLTRB(16, 6, 16, 10),
