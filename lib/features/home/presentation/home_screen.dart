@@ -15,6 +15,7 @@ import '../../../core/database/library_repository.dart';
 import '../../../core/database/playlist_repository.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/services/user_taste_profile_service.dart';
+import '../../../core/theme/artwork_accent_extractor.dart';
 import '../../../core/theme/aurora_colors.dart';
 import '../../../core/widgets/aurora_glass.dart';
 import '../../../core/widgets/duration_formatter.dart';
@@ -155,12 +156,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
       builder: (BuildContext sheetContext) => SafeArea(
+        top: false,
         child: SizedBox(
           height: MediaQuery.sizeOf(sheetContext).height * 0.72,
           child: Column(
             children: <Widget>[
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+                padding: const EdgeInsets.fromLTRB(20, 4, 14, 10),
                 child: Row(
                   children: <Widget>[
                     Expanded(
@@ -177,6 +179,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   ],
                 ),
               ),
+              const Divider(height: 1),
               if (tracks.isEmpty)
                 Expanded(
                   child: Center(
@@ -449,7 +452,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     'Jump back in',
                     style: TextStyle(
                       color: AuroraColors.studioWhite,
-                      fontSize: 20,
+                      fontSize: 18,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.3,
                     ),
@@ -505,7 +508,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             padding: EdgeInsets.only(bottom: bottomGap),
             sliver: SliverToBoxAdapter(
               child: SizedBox(
-                height: 214,
+                height: 204,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   addAutomaticKeepAlives: false,
@@ -554,475 +557,507 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
 
     final List<Widget> children = <Widget>[
-      SafeArea(
-        bottom: false,
-        child: CustomScrollView(
-          controller: _scrollController,
-          scrollCacheExtent: const ScrollCacheExtent.pixels(600),
-          slivers: <Widget>[
-            // Fixed-flow header keeps the greeting, account label, and avatar
-            // together above the scroll content at every scroll offset.
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 12, 16),
-                child: SizedBox(
-                  height: 62,
-                  child: Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              _timeGreeting(),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AuroraColors.studioWhite,
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: -0.7,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              isCloudMode ? 'Personal Cloud' : 'Device Mode',
-                              style: const TextStyle(
-                                color: AuroraColors.coolGrey,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      AuroraIconCapsule(
-                        tooltip: 'Listening History',
-                        icon: FluteIcons.history,
-                        size: 40,
-                        iconSize: 21,
-                        onPressed: () => _openListeningHistory(recentTracks),
-                      ),
-                      const SizedBox(width: 8),
-                      AuroraIconCapsule(
-                        tooltip: 'Account & Settings',
-                        icon: FluteIcons.user,
-                        size: 40,
-                        iconSize: 24,
-                        onPressed: () {
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) =>
-                                  SettingsScreen(account: widget.account),
-                            ),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-
-            // 1-Tap Frosted Liquid Glass Search Entry Pill
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-              sliver: SliverToBoxAdapter(
-                child: AuroraSpringPressable(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.09),
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.16),
-                        width: 0.85,
-                      ),
-                    ),
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: widget.onOpenSearch,
-                        child: const SizedBox(
-                          height: 48,
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 14),
-                            child: Row(
+      Stack(
+        fit: StackFit.expand,
+        children: <Widget>[
+          SafeArea(
+            bottom: false,
+            child: CustomScrollView(
+              controller: _scrollController,
+              scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+              slivers: <Widget>[
+                // Fixed-flow header keeps the greeting, account label, and avatar
+                // together above the scroll content at every scroll offset.
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 12, 16),
+                    child: SizedBox(
+                      height: 62,
+                      child: Row(
+                        children: <Widget>[
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: <Widget>[
-                                Icon(
-                                  FluteIcons.search,
-                                  color: AuroraColors.coolGrey,
-                                  size: 20,
+                                Text(
+                                  _timeGreeting(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AuroraColors.studioWhite,
+                                    fontSize: 26,
+                                    fontWeight: FontWeight.w700,
+                                    letterSpacing: -0.7,
+                                  ),
                                 ),
-                                SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Search songs, movies, or paste link...',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: AuroraColors.coolGrey,
-                                      fontSize: 13.5,
-                                      fontWeight: FontWeight.w500,
-                                    ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  isCloudMode
+                                      ? 'Personal Cloud'
+                                      : 'Device Mode',
+                                  style: const TextStyle(
+                                    color: AuroraColors.coolGrey,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
                               ],
                             ),
                           ),
+                          AuroraIconCapsule(
+                            tooltip: 'Listening History',
+                            icon: FluteIcons.history,
+                            size: 40,
+                            iconSize: 21,
+                            onPressed: () =>
+                                _openListeningHistory(recentTracks),
+                          ),
+                          const SizedBox(width: 8),
+                          AuroraIconCapsule(
+                            tooltip: 'Account & Settings',
+                            icon: FluteIcons.user,
+                            size: 40,
+                            iconSize: 24,
+                            onPressed: () {
+                              Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      SettingsScreen(account: widget.account),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+
+                // 1-Tap Matte Search Entry Pill
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                  sliver: SliverToBoxAdapter(
+                    child: AuroraSpringPressable(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color:
+                              Theme.of(context).scaffoldBackgroundColor ==
+                                  AuroraColors.studioCanvas
+                              ? const Color(0xFF1A1A1F)
+                              : Theme.of(context).colorScheme.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: AuroraColors.hairlineDivider,
+                            width: 0.75,
+                          ),
                         ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-
-            // Full-Width Continue Listening Hero Card (Exact-Second Resume)
-            const SliverPadding(
-              padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
-              sliver: SliverToBoxAdapter(child: _ContinueListeningCard()),
-            ),
-
-            // 2x3 Speed Dial / Quick Picks Grid
-            if (quickPicks.isNotEmpty) ...<Widget>[
-              const SliverPadding(
-                padding: EdgeInsets.fromLTRB(16, 2, 16, 10),
-                sliver: SliverToBoxAdapter(
-                  child: Text(
-                    'Quick picks',
-                    style: TextStyle(
-                      color: AuroraColors.studioWhite,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                sliver: SliverGrid.builder(
-                  addAutomaticKeepAlives: false,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    mainAxisExtent: 60,
-                  ),
-                  itemCount: quickPicks.length,
-                  itemBuilder: (BuildContext context, int index) {
-                    final _QuickPickItem item = quickPicks[index];
-                    return RepaintBoundary(
-                      child: _QuickPickTile(
-                        item: item,
-                        onTap: () => _handleQuickPickTap(item),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-
-            // Mood & Vibe Cards
-            SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        const Expanded(
-                          child: Text(
-                            'Explore moods',
-                            style: TextStyle(
-                              color: AuroraColors.studioWhite,
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.3,
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: widget.onOpenSearch,
+                            child: const SizedBox(
+                              height: 48,
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(horizontal: 14),
+                                child: Row(
+                                  children: <Widget>[
+                                    Icon(
+                                      FluteIcons.search,
+                                      color: AuroraColors.coolGrey,
+                                      size: 20,
+                                    ),
+                                    SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        'Search songs, movies, or paste link...',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: AuroraColors.coolGrey,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
                             ),
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      padding: EdgeInsets.zero,
+                  ),
+                ),
+
+                // Full-Width Continue Listening Hero Card (Exact-Second Resume)
+                const SliverPadding(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  sliver: SliverToBoxAdapter(child: _ContinueListeningCard()),
+                ),
+
+                // 2x3 Speed Dial / Quick Picks Grid
+                if (quickPicks.isNotEmpty) ...<Widget>[
+                  const SliverPadding(
+                    padding: EdgeInsets.fromLTRB(16, 2, 16, 10),
+                    sliver: SliverToBoxAdapter(
+                      child: Text(
+                        'Quick picks',
+                        style: TextStyle(
+                          color: AuroraColors.studioWhite,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                    sliver: SliverGrid.builder(
+                      addAutomaticKeepAlives: false,
                       gridDelegate:
                           const SliverGridDelegateWithFixedCrossAxisCount(
                             crossAxisCount: 2,
                             mainAxisSpacing: 10,
                             crossAxisSpacing: 10,
-                            mainAxisExtent: 66,
+                            mainAxisExtent: 56,
                           ),
-                      itemCount: moodVibes.length,
-                      itemBuilder: (BuildContext context, int i) {
-                        final vibe = moodVibes[i];
-                        final bool busy = _loadingMoodLabel == vibe.label;
-                        final Color surface = Theme.of(context)
-                            .colorScheme
-                            .surface;
-                        final Color primary = Theme.of(context)
-                            .colorScheme
-                            .primary;
-                        final Color secondary = Theme.of(context)
-                            .colorScheme
-                            .secondary;
-                        final Color moodAccent = switch (i % 6) {
-                          0 => primary,
-                          1 => secondary,
-                          2 => Color.lerp(primary, secondary, 0.35)!,
-                          3 => Color.lerp(primary, secondary, 0.68)!,
-                          4 => Color.lerp(secondary, primary, 0.28)!,
-                          _ => Color.lerp(primary, surface, 0.48)!,
-                        };
-                        final List<Color> gradientColors = <Color>[
-                          Color.lerp(surface, moodAccent, 0.40)!,
-                          Color.lerp(surface, moodAccent, 0.22)!,
-                        ];
-                        return AuroraSpringPressable(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(14),
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: gradientColors,
-                                ),
-                              ),
-                              child: Material(
-                                type: MaterialType.transparency,
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(14),
-                                  onTap: () =>
-                                      _launchMoodMix(vibe.label, vibe.query),
-                                  child: Stack(
-                                    children: <Widget>[
-                                      Positioned(
-                                        right: -8,
-                                        bottom: -10,
-                                        child: Transform.rotate(
-                                          angle: 0.30,
-                                          child: Container(
-                                            width: 44,
-                                            height: 44,
-                                            decoration: BoxDecoration(
-                                              color: Colors.white.withValues(
-                                                alpha: 0.16,
-                                              ),
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                            ),
-                                            child: Icon(
-                                              busy
-                                                  ? FluteIcons.hourglass
-                                                  : vibe.icon,
-                                              size: 22,
-                                              color: Colors.white.withValues(
-                                                alpha: 0.72,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 13,
-                                          vertical: 12,
-                                        ),
-                                        child: Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: Padding(
-                                            padding: const EdgeInsets.only(
-                                              right: 28,
-                                            ),
-                                            child: Text(
-                                              vibe.label,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontWeight: FontWeight.w800,
-                                                fontSize: 15,
-                                                letterSpacing: -0.2,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
+                      itemCount: quickPicks.length,
+                      itemBuilder: (BuildContext context, int index) {
+                        final _QuickPickItem item = quickPicks[index];
+                        return RepaintBoundary(
+                          child: _QuickPickTile(
+                            item: item,
+                            onTap: () => _handleQuickPickTap(item),
                           ),
                         );
                       },
                     ),
-                  ],
-                ),
-              ),
-            ),
+                  ),
+                ],
 
-            if (speedDialTracks.length >= 3) ...<Widget>[
-              const SliverPadding(
-                padding: EdgeInsets.fromLTRB(16, 2, 16, 10),
-                sliver: SliverToBoxAdapter(
-                  child: Text(
-                    'Speed dial',
-                    style: TextStyle(
-                      color: AuroraColors.studioWhite,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
-                    ),
-                  ),
-                ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-                sliver: SliverGrid.builder(
-                  addAutomaticKeepAlives: false,
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 0.92,
-                  ),
-                  itemCount: speedDialTracks.length,
-                  itemBuilder: (BuildContext context, int i) {
-                    final Track t = speedDialTracks[i];
-                    return RepaintBoundary(
-                      child: AuroraSpringPressable(
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(8),
-                          onTap: () {
-                            HapticFeedback.selectionClick();
-                            ref
-                                .read(playbackControllerProvider.notifier)
-                                .playDriftTracks(
-                                  speedDialTracks,
-                                  startIndex: i,
-                                  expectedTrackId: t.id,
-                                );
-                          },
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: <Widget>[
-                                OnlineTrackArtwork(
-                                  artworkUrl: t.artworkUrl,
-                                  size: 120,
-                                  borderRadius: 8,
-                                  cacheSize: 196,
+                // Mood & Vibe Cards
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  sliver: SliverToBoxAdapter(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Row(
+                          children: <Widget>[
+                            const Expanded(
+                              child: Text(
+                                'Explore moods',
+                                style: TextStyle(
+                                  color: AuroraColors.studioWhite,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: -0.3,
                                 ),
-                                Positioned(
-                                  left: 0,
-                                  right: 0,
-                                  bottom: 0,
-                                  child: Container(
-                                    padding: const EdgeInsets.fromLTRB(
-                                      6,
-                                      14,
-                                      6,
-                                      6,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        GridView.builder(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          padding: EdgeInsets.zero,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 2,
+                                mainAxisSpacing: 10,
+                                crossAxisSpacing: 10,
+                                mainAxisExtent: 66,
+                              ),
+                          itemCount: moodVibes.length,
+                          itemBuilder: (BuildContext context, int i) {
+                            final vibe = moodVibes[i];
+                            final bool busy = _loadingMoodLabel == vibe.label;
+                            const List<Color> editorialMoods = <Color>[
+                              Color(0xFF25374D),
+                              Color(0xFF6A352C),
+                              Color(0xFF244235),
+                              Color(0xFF572536),
+                              Color(0xFF5B4021),
+                              Color(0xFF2D2E48),
+                            ];
+                            final Color moodBase =
+                                editorialMoods[i % editorialMoods.length];
+                            final List<Color> gradientColors = <Color>[
+                              moodBase,
+                              Color.lerp(moodBase, Colors.black, 0.24)!,
+                            ];
+                            return AuroraSpringPressable(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: gradientColors,
                                     ),
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: <Color>[
-                                          Colors.transparent,
-                                          Colors.black.withValues(alpha: 0.80),
+                                  ),
+                                  child: Material(
+                                    type: MaterialType.transparency,
+                                    child: InkWell(
+                                      borderRadius: BorderRadius.circular(14),
+                                      onTap: () => _launchMoodMix(
+                                        vibe.label,
+                                        vibe.query,
+                                      ),
+                                      child: Stack(
+                                        children: <Widget>[
+                                          Positioned.fill(
+                                            child: DecoratedBox(
+                                              decoration: BoxDecoration(
+                                                gradient: RadialGradient(
+                                                  center: const Alignment(
+                                                    -0.7,
+                                                    -0.7,
+                                                  ),
+                                                  radius: 1.4,
+                                                  colors: <Color>[
+                                                    Colors.white.withValues(
+                                                      alpha: 0.14,
+                                                    ),
+                                                    Colors.transparent,
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          Positioned(
+                                            right: -8,
+                                            bottom: -10,
+                                            child: Transform.rotate(
+                                              angle: 0.30,
+                                              child: Container(
+                                                width: 44,
+                                                height: 44,
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.16),
+                                                  borderRadius:
+                                                      BorderRadius.circular(8),
+                                                ),
+                                                child: Icon(
+                                                  busy
+                                                      ? FluteIcons.hourglass
+                                                      : vibe.icon,
+                                                  size: 22,
+                                                  color: Colors.white
+                                                      .withValues(alpha: 0.78),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 13,
+                                              vertical: 12,
+                                            ),
+                                            child: Align(
+                                              alignment: Alignment.centerLeft,
+                                              child: Padding(
+                                                padding: const EdgeInsets.only(
+                                                  right: 28,
+                                                ),
+                                                child: Text(
+                                                  vibe.label,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontWeight: FontWeight.w700,
+                                                    fontSize: 15,
+                                                    letterSpacing: -0.2,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
                                         ],
                                       ),
                                     ),
-                                    child: Text(
-                                      t.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 11,
-                                      ),
-                                    ),
                                   ),
                                 ),
-                              ],
-                            ),
-                          ),
+                              ),
+                            );
+                          },
                         ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-
-            ...buildJumpBackSlivers(
-              bottomGap: heavyRotationTracks.isEmpty ? bottomPadding : 22,
-            ),
-
-            if (heavyRotationTracks.isNotEmpty) ...<Widget>[
-              const SliverPadding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
-                sliver: SliverToBoxAdapter(
-                  child: Text(
-                    'Heavy rotation',
-                    style: TextStyle(
-                      color: AuroraColors.studioWhite,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.3,
+                      ],
                     ),
                   ),
                 ),
-              ),
-              SliverPadding(
-                padding: EdgeInsets.only(bottom: bottomPadding),
-                sliver: SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: 214,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
+
+                if (speedDialTracks.length >= 3) ...<Widget>[
+                  const SliverPadding(
+                    padding: EdgeInsets.fromLTRB(16, 2, 16, 10),
+                    sliver: SliverToBoxAdapter(
+                      child: Text(
+                        'Speed dial',
+                        style: TextStyle(
+                          color: AuroraColors.studioWhite,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
+                    sliver: SliverGrid.builder(
                       addAutomaticKeepAlives: false,
-                      scrollCacheExtent: const ScrollCacheExtent.pixels(400),
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      itemCount: heavyRotationTracks.length,
-                      separatorBuilder: (_, _) => const SizedBox(width: 14),
-                      itemBuilder: (BuildContext context, int index) {
-                        final Track track = heavyRotationTracks[index];
-                        final _JumpBackItem entry = _JumpBackItem(
-                          title: track.title,
-                          subtitle:
-                              '${track.playCount} ${track.playCount == 1 ? 'play' : 'plays'}',
-                          artworkUrls:
-                              track.artworkUrl?.trim().isNotEmpty == true
-                              ? <String>[track.artworkUrl!.trim()]
-                              : const <String>[],
-                          track: track,
-                        );
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            mainAxisSpacing: 8,
+                            crossAxisSpacing: 8,
+                            childAspectRatio: 0.92,
+                          ),
+                      itemCount: speedDialTracks.length,
+                      itemBuilder: (BuildContext context, int i) {
+                        final Track t = speedDialTracks[i];
                         return RepaintBoundary(
-                          child: _JumpBackCard(
-                            item: entry,
-                            onTap: () => _handleJumpBackTap(entry),
+                          child: AuroraSpringPressable(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () {
+                                HapticFeedback.selectionClick();
+                                ref
+                                    .read(playbackControllerProvider.notifier)
+                                    .playDriftTracks(
+                                      speedDialTracks,
+                                      startIndex: i,
+                                      expectedTrackId: t.id,
+                                    );
+                              },
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(8),
+                                child: Stack(
+                                  fit: StackFit.expand,
+                                  children: <Widget>[
+                                    OnlineTrackArtwork(
+                                      artworkUrl: t.artworkUrl,
+                                      size: 120,
+                                      borderRadius: 8,
+                                      cacheSize: 196,
+                                    ),
+                                    Positioned(
+                                      left: 0,
+                                      right: 0,
+                                      bottom: 0,
+                                      child: Container(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          6,
+                                          14,
+                                          6,
+                                          6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          gradient: LinearGradient(
+                                            begin: Alignment.topCenter,
+                                            end: Alignment.bottomCenter,
+                                            colors: <Color>[
+                                              Colors.transparent,
+                                              Colors.black.withValues(
+                                                alpha: 0.80,
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        child: Text(
+                                          t.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         );
                       },
                     ),
                   ),
+                ],
+
+                ...buildJumpBackSlivers(
+                  bottomGap: heavyRotationTracks.isEmpty ? bottomPadding : 22,
                 ),
-              ),
-            ],
-          ],
-        ),
+
+                if (heavyRotationTracks.isNotEmpty) ...<Widget>[
+                  const SliverPadding(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+                    sliver: SliverToBoxAdapter(
+                      child: Text(
+                        'Heavy rotation',
+                        style: TextStyle(
+                          color: AuroraColors.studioWhite,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ),
+                  ),
+                  SliverPadding(
+                    padding: EdgeInsets.only(bottom: bottomPadding),
+                    sliver: SliverToBoxAdapter(
+                      child: SizedBox(
+                        height: 204,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          addAutomaticKeepAlives: false,
+                          scrollCacheExtent: const ScrollCacheExtent.pixels(
+                            400,
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: heavyRotationTracks.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 14),
+                          itemBuilder: (BuildContext context, int index) {
+                            final Track track = heavyRotationTracks[index];
+                            final _JumpBackItem entry = _JumpBackItem(
+                              title: track.title,
+                              subtitle:
+                                  '${track.playCount} ${track.playCount == 1 ? 'play' : 'plays'}',
+                              artworkUrls:
+                                  track.artworkUrl?.trim().isNotEmpty == true
+                                  ? <String>[track.artworkUrl!.trim()]
+                                  : const <String>[],
+                              track: track,
+                            );
+                            return RepaintBoundary(
+                              child: _JumpBackCard(
+                                item: entry,
+                                onTap: () => _handleJumpBackTap(entry),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          const StatusBarScrollScrim(),
+        ],
       ),
     ];
 
@@ -1198,173 +1233,106 @@ class _ContinueListeningCard extends ConsumerWidget {
 
     final int totalMs =
         resume.duration?.inMilliseconds ?? track.durationMs ?? 0;
+    final Color? artAccent = track.artworkUrl?.trim().isNotEmpty == true
+        ? ref.watch(artworkAccentColorProvider(track.artworkUrl)).value
+        : null;
+    final Color surface = Theme.of(context).colorScheme.surface;
+    final Color tintedSurface = artAccent != null
+        ? Color.lerp(surface, artAccent, 0.20)!
+        : surface;
 
     return RepaintBoundary(
       child: AuroraSpringPressable(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
-          child: Stack(
-            children: <Widget>[
-              if (track.artworkUrl?.trim().isNotEmpty == true)
-                Positioned.fill(
-                  child: RepaintBoundary(
-                    child: Opacity(
-                      opacity: 0.16,
-                      child: OnlineTrackArtwork(
-                        artworkUrl: track.artworkUrl,
-                        size: 180,
-                        borderRadius: 0,
-                        cacheSize: 160,
-                      ),
-                    ),
-                  ),
-                ),
-              CustomPaint(
-                foregroundPainter: const AuroraSpecularBorderPainter(
-                  borderRadius: 20,
-                  strokeWidth: 1.0,
-                  topAlpha: 0.26,
-                  midAlpha: 0.08,
-                  bottomAlpha: 0.14,
-                ),
-                child: Material(
-                  color: Theme.of(context).colorScheme.surface
-                      .withValues(alpha: 0.78),
-                  borderRadius: BorderRadius.circular(20),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
-                    onTap: () {
-                      HapticFeedback.selectionClick();
-                      ref
-                          .read(playbackControllerProvider.notifier)
-                          .togglePlayPause();
-                    },
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Row(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[tintedSurface, surface],
+            ),
+            border: Border.all(
+              color: AuroraColors.hairlineDivider,
+              width: 0.75,
+            ),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            borderRadius: BorderRadius.circular(14),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                ref.read(playbackControllerProvider.notifier).togglePlayPause();
+              },
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        OnlineTrackArtwork(
+                          artworkUrl: track.artworkUrl,
+                          size: 84,
+                          borderRadius: 10,
+                          cacheSize: 168,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: <Widget>[
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(14),
-                                  boxShadow: <BoxShadow>[
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.45,
-                                      ),
-                                      blurRadius: 10,
-                                      offset: const Offset(0, 6),
-                                    ),
-                                  ],
-                                ),
-                                child: OnlineTrackArtwork(
-                                  artworkUrl: track.artworkUrl,
-                                  size: 98,
-                                  borderRadius: 14,
-                                  cacheSize: 196,
+                              const Text(
+                                'Continue listening',
+                                style: TextStyle(
+                                  color: AuroraColors.coolGrey,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                  letterSpacing: 0.1,
                                 ),
                               ),
-                              const SizedBox(width: 14),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    Text(
-                                      'Continue listening',
-                                      style: TextStyle(
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .primary,
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.2,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    MarqueeText(
-                                      track.title,
-                                      style: const TextStyle(
-                                        color: AuroraColors.crispLight,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 15.5,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 2),
-                                    _ContinueListeningPosition(
-                                      artist: track.artist,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Row(
-                                      children: <Widget>[
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 12,
-                                            vertical: 6,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            gradient: AuroraColors
-                                                .auroraAccentGradient,
-                                            borderRadius: BorderRadius.circular(
-                                              999,
-                                            ),
-                                            boxShadow: <BoxShadow>[
-                                              BoxShadow(
-                                                color: Colors.white.withValues(
-                                                  alpha: 0.18,
-                                                ),
-                                                blurRadius: 10,
-                                                offset: const Offset(0, 3),
-                                              ),
-                                            ],
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: <Widget>[
-                                              Icon(
-                                                resume.isPlaying
-                                                    ? FluteIcons.pause
-                                                    : FluteIcons.play,
-                                                color: Theme.of(context)
-                                                    .colorScheme
-                                                    .onPrimary,
-                                                size: 16,
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                resume.isPlaying
-                                                    ? 'Playing'
-                                                    : 'Resume',
-                                                style: TextStyle(
-                                                  color: Theme.of(context)
-                                                      .colorScheme
-                                                      .onPrimary,
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w800,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
+                              const SizedBox(height: 4),
+                              MarqueeText(
+                                track.title,
+                                style: const TextStyle(
+                                  color: AuroraColors.studioWhite,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 15.5,
                                 ),
                               ),
+                              const SizedBox(height: 2),
+                              _ContinueListeningPosition(artist: track.artist),
                             ],
                           ),
-                          if (totalMs > 0) ...<Widget>[
-                            const SizedBox(height: 12),
-                            _ContinueListeningProgress(totalMs: totalMs),
-                          ],
-                        ],
-                      ),
+                        ),
+                        const SizedBox(width: 10),
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: const BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: AuroraColors.studioWhite,
+                          ),
+                          child: Icon(
+                            resume.isPlaying
+                                ? FluteIcons.pause
+                                : FluteIcons.play,
+                            color: AuroraColors.studioCanvas,
+                            size: 20,
+                          ),
+                        ),
+                      ],
                     ),
-                  ),
+                    if (totalMs > 0) ...<Widget>[
+                      const SizedBox(height: 12),
+                      _ContinueListeningProgress(totalMs: totalMs),
+                    ],
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -1439,20 +1407,16 @@ class _QuickPickTile extends StatelessWidget {
     return AuroraSpringPressable(
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.88),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: Theme.of(context).colorScheme.onSurface
-                .withValues(alpha: 0.09),
-            width: 0.8,
-          ),
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: AuroraColors.hairlineDivider, width: 0.75),
         ),
         child: Material(
           type: MaterialType.transparency,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(8),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(8),
             onTap: onTap,
             child: Column(
               children: <Widget>[
@@ -1461,50 +1425,27 @@ class _QuickPickTile extends StatelessWidget {
                     children: <Widget>[
                       ClipRRect(
                         borderRadius: const BorderRadius.horizontal(
-                          left: Radius.circular(14),
+                          left: Radius.circular(8),
                         ),
                         child: SizedBox(
-                          width: 60,
-                          height: 60,
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: <Widget>[
-                              OnlineTrackArtwork(
-                                artworkUrl: item.artworkUrl,
-                                size: 60,
-                                borderRadius: 0,
-                                fallbackChild: Container(
-                                  width: 60,
-                                  height: 60,
-                                  color: Theme.of(context).colorScheme.surface,
-                                  child: Icon(
-                                    isPlaylist
-                                        ? FluteIcons.playlist
-                                        : FluteIcons.musicNote,
-                                    size: 22,
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                                  ),
-                                ),
+                          width: 56,
+                          height: 56,
+                          child: OnlineTrackArtwork(
+                            artworkUrl: item.artworkUrl,
+                            size: 56,
+                            borderRadius: 0,
+                            fallbackChild: Container(
+                              width: 56,
+                              height: 56,
+                              color: AuroraColors.surfaceLevel2,
+                              child: Icon(
+                                isPlaylist
+                                    ? FluteIcons.playlist
+                                    : FluteIcons.musicNote,
+                                size: 22,
+                                color: AuroraColors.coolGrey,
                               ),
-                              const Positioned.fill(
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.centerLeft,
-                                      end: Alignment.centerRight,
-                                      colors: <Color>[
-                                        Colors.transparent,
-                                        Color(0x8E000000),
-                                        Color(0xE0000000),
-                                      ],
-                                      stops: <double>[0, 0.55, 1],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
@@ -1518,7 +1459,7 @@ class _QuickPickTile extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: AuroraColors.studioWhite,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                               fontSize: 13.5,
                               height: 1.15,
                             ),
@@ -1583,80 +1524,57 @@ class _JumpBackCard extends StatelessWidget {
         ? item.artworkUrls.first
         : null;
     return SizedBox(
-      width: 156,
+      width: 148,
       child: AuroraSpringPressable(
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.38),
-                      blurRadius: 10,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Stack(
-                  children: <Widget>[
-                    item.artworkUrls.length >= 4
-                        ? _MiniCollageThumb(urls: item.artworkUrls)
-                        : OnlineTrackArtwork(
-                            artworkUrl: singleCover,
-                            size: 156,
-                            borderRadius: 16,
-                            cacheSize: 312,
-                            fallbackChild: Container(
-                              width: 156,
-                              height: 156,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(16),
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: <Color>[
-                                    Theme.of(context).colorScheme.surface,
-                                    Theme.of(context).scaffoldBackgroundColor,
-                                  ],
-                                ),
-                              ),
-                              child: Icon(
-                                item.playlist != null
-                                    ? FluteIcons.playlist
-                                    : FluteIcons.musicNote,
-                                size: 42,
-                                color: AuroraColors.coolGrey,
-                              ),
+              Stack(
+                children: <Widget>[
+                  item.artworkUrls.length >= 4
+                      ? _MiniCollageThumb(urls: item.artworkUrls)
+                      : OnlineTrackArtwork(
+                          artworkUrl: singleCover,
+                          size: 148,
+                          borderRadius: 12,
+                          cacheSize: 296,
+                          fallbackChild: Container(
+                            width: 148,
+                            height: 148,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              color: Theme.of(context).colorScheme.surface,
+                            ),
+                            child: Icon(
+                              item.playlist != null
+                                  ? FluteIcons.playlist
+                                  : FluteIcons.musicNote,
+                              size: 40,
+                              color: AuroraColors.coolGrey,
                             ),
                           ),
-                    Positioned(
-                      right: 8,
-                      bottom: 8,
-                      child: Container(
-                        width: 34,
-                        height: 34,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Colors.black.withValues(alpha: 0.56),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.28),
-                            width: 0.8,
-                          ),
                         ),
-                        child: const Icon(
-                          FluteIcons.play,
-                          color: Colors.white,
-                          size: 20,
-                        ),
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.black.withValues(alpha: 0.52),
+                      ),
+                      child: const Icon(
+                        FluteIcons.play,
+                        color: Colors.white,
+                        size: 18,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               Text(
@@ -1665,7 +1583,7 @@ class _JumpBackCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   color: AuroraColors.studioWhite,
-                  fontWeight: FontWeight.w700,
+                  fontWeight: FontWeight.w600,
                   fontSize: 14,
                 ),
               ),
@@ -1696,10 +1614,10 @@ class _MiniCollageThumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      width: 156,
-      height: 156,
+      width: 148,
+      height: 148,
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         child: Column(
           children: <Widget>[
             Expanded(

@@ -85,15 +85,15 @@ void main() {
     expect(AppConfig.playlistsBackupFileName, 'playlists.json');
   });
 
-  test('AuroraTheme matches the Liquid Glass color palette', () {
+  test('AuroraTheme matches the obsidian tonal palette', () {
     final ThemeData theme = AuroraTheme.darkTheme;
     expect(theme.brightness, Brightness.dark);
-    expect(theme.scaffoldBackgroundColor, const Color(0xFF07080F));
-    expect(theme.colorScheme.surface, const Color(0xFF141724));
-    expect(theme.colorScheme.primary, AuroraColors.electricMintCyan);
-    expect(theme.colorScheme.secondary, AuroraColors.studioWhite);
+    expect(theme.scaffoldBackgroundColor, const Color(0xFF0C0C0E));
+    expect(theme.colorScheme.surface, const Color(0xFF161619));
+    expect(theme.colorScheme.primary, AuroraColors.studioWhite);
+    expect(theme.colorScheme.secondary, AuroraColors.coolGrey);
     expect(theme.colorScheme.onSurface, const Color(0xFFFFFFFF));
-    expect(AuroraColors.midnightInk, const Color(0xFF07080F));
+    expect(AuroraColors.midnightInk, const Color(0xFF0C0C0E));
   });
 
   test('CloudProviderType serializes and deserializes cleanly', () {
@@ -131,10 +131,10 @@ void main() {
     expect(find.byType(FluteLogoMark), findsOneWidget);
     expect(find.text(AppConfig.appName), findsOneWidget);
     expect(find.text('Continue as Guest'), findsOneWidget);
-    expect(find.text('Sign in with Google'), findsOneWidget);
+    expect(find.text('Continue with Google'), findsOneWidget);
     expect(
       find.text(
-        'Private Google Drive Vault & Cloud Sync (Authorized personal Gmail only)',
+        'Private Google Drive Vault — sync favorites, playlists, and saved tracks across devices.',
       ),
       findsOneWidget,
     );

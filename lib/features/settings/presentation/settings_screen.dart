@@ -96,15 +96,12 @@ class SettingsScreen extends ConsumerWidget {
                               Container(
                                 width: 46,
                                 height: 46,
-                                decoration: const BoxDecoration(
+                                decoration: BoxDecoration(
                                   shape: BoxShape.circle,
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: <Color>[
-                                      AuroraColors.electricCoralRose,
-                                      AuroraColors.studioIndigo,
-                                    ],
+                                  color: AuroraColors.surfaceLevel2,
+                                  border: Border.all(
+                                    color: AuroraColors.hairlineDivider,
+                                    width: 0.75,
                                   ),
                                 ),
                                 child: Icon(
@@ -244,16 +241,8 @@ class SettingsScreen extends ConsumerWidget {
                                             FractionallySizedBox(
                                               alignment: Alignment.centerLeft,
                                               widthFactor: ratio,
-                                              child: const DecoratedBox(
-                                                decoration: BoxDecoration(
-                                                  gradient: LinearGradient(
-                                                    colors: <Color>[
-                                                      AuroraColors
-                                                          .electricCoralRose,
-                                                      AuroraColors.studioWhite,
-                                                    ],
-                                                  ),
-                                                ),
+                                              child: const ColoredBox(
+                                                color: AuroraColors.studioWhite,
                                               ),
                                             ),
                                           ],

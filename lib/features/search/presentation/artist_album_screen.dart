@@ -45,12 +45,32 @@ class ArtistAlbumScreen extends ConsumerStatefulWidget {
 }
 
 class _ArtistAlbumScreenState extends ConsumerState<ArtistAlbumScreen> {
+  final ScrollController _scrollController = ScrollController();
+  final ValueNotifier<double> _headerCollapse = ValueNotifier<double>(0.0);
   late Future<List<OnlineTrackResult>> _catalogFuture;
 
   @override
   void initState() {
     super.initState();
     _catalogFuture = _loadCatalog();
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final double offset = _scrollController.offset;
+    final double next = ((offset - 140.0) / 56.0).clamp(0.0, 1.0);
+    if ((next - _headerCollapse.value).abs() > 0.02) {
+      _headerCollapse.value = next;
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.removeListener(_onScroll);
+    _scrollController.dispose();
+    _headerCollapse.dispose();
+    super.dispose();
   }
 
   Future<List<OnlineTrackResult>> _loadCatalog() async {
@@ -94,17 +114,19 @@ class _ArtistAlbumScreenState extends ConsumerState<ArtistAlbumScreen> {
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final ({String? remoteFileId, bool hasActiveTrack}) playbackState = ref
-        .watch(
-          playbackControllerProvider.select(
-            (s) => (
-              remoteFileId: s.currentTrack?.remoteFileId,
-              hasActiveTrack: s.currentTrack != null,
-            ),
-          ),
-        );
+    final ({String? remoteFileId, bool hasActiveTrack, bool isPlaying})
+    playbackState = ref.watch(
+      playbackControllerProvider.select(
+        (s) => (
+          remoteFileId: s.currentTrack?.remoteFileId,
+          hasActiveTrack: s.currentTrack != null,
+          isPlaying: s.isPlaying,
+        ),
+      ),
+    );
     final String? currentRemoteFileId = playbackState.remoteFileId;
     final bool hasActiveTrack = playbackState.hasActiveTrack;
+    final bool isPlaybackPlaying = playbackState.isPlaying;
     final double bottomTailPadding = hasActiveTrack ? 88.0 : 28.0;
 
     return Scaffold(
@@ -137,25 +159,105 @@ class _ArtistAlbumScreenState extends ConsumerState<ArtistAlbumScreen> {
                             (items.isNotEmpty ? items.first.artworkUrl : null);
 
                         return CustomScrollView(
+                          controller: _scrollController,
                           slivers: <Widget>[
-                            SliverAppBar(
-                              pinned: true,
-                              expandedHeight: 252,
-                              backgroundColor: theme.scaffoldBackgroundColor,
-                              title: Text(
-                                widget.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              flexibleSpace: FlexibleSpaceBar(
-                                collapseMode: CollapseMode.parallax,
-                                background: _ArtistAlbumHero(
-                                  artworkUrl: heroArt,
-                                  title: widget.title,
-                                  isAlbum: widget.isAlbum,
-                                  artistName: widget.artistName,
-                                ),
-                              ),
+                            ValueListenableBuilder<double>(
+                              valueListenable: _headerCollapse,
+                              builder: (BuildContext context, double t, _) {
+                                final bool isArtistQueueActive =
+                                    currentRemoteFileId != null &&
+                                    queue.any(
+                                      (PlayableTrack p) =>
+                                          p.remoteFileId == currentRemoteFileId,
+                                    );
+                                final Color barBg =
+                                    Color.lerp(
+                                      Colors.transparent,
+                                      theme.scaffoldBackgroundColor,
+                                      t,
+                                    ) ??
+                                    theme.scaffoldBackgroundColor;
+                                return SliverAppBar(
+                                  pinned: true,
+                                  expandedHeight: 252,
+                                  elevation: 0,
+                                  scrolledUnderElevation: 0,
+                                  backgroundColor: barBg,
+                                  title: Opacity(
+                                    opacity: t,
+                                    child: Text(
+                                      widget.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: AuroraColors.studioWhite,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 17,
+                                      ),
+                                    ),
+                                  ),
+                                  actions: <Widget>[
+                                    if (queue.isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          right: 12,
+                                        ),
+                                        child: Center(
+                                          child: IgnorePointer(
+                                            ignoring: t < 0.25,
+                                            child: Opacity(
+                                              opacity: t,
+                                              child: Material(
+                                                color: AuroraColors.studioWhite,
+                                                shape: const CircleBorder(),
+                                                child: InkWell(
+                                                  customBorder:
+                                                      const CircleBorder(),
+                                                  onTap: () {
+                                                    HapticFeedback.selectionClick();
+                                                    final PlaybackController
+                                                    ctrl = ref.read(
+                                                      playbackControllerProvider
+                                                          .notifier,
+                                                    );
+                                                    if (isArtistQueueActive) {
+                                                      ctrl.togglePlayPause();
+                                                    } else {
+                                                      ctrl.playTracks(queue);
+                                                    }
+                                                  },
+                                                  child: SizedBox(
+                                                    width: 36,
+                                                    height: 36,
+                                                    child: Icon(
+                                                      isArtistQueueActive &&
+                                                              isPlaybackPlaying
+                                                          ? Icons.pause_rounded
+                                                          : Icons
+                                                                .play_arrow_rounded,
+                                                      color: AuroraColors
+                                                          .studioCanvas,
+                                                      size: 20,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                  flexibleSpace: FlexibleSpaceBar(
+                                    collapseMode: CollapseMode.parallax,
+                                    background: _ArtistAlbumHero(
+                                      artworkUrl: heroArt,
+                                      title: widget.title,
+                                      isAlbum: widget.isAlbum,
+                                      artistName: widget.artistName,
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                             SliverToBoxAdapter(
                               child: Padding(

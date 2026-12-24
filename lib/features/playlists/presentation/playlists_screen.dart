@@ -46,229 +46,237 @@ class PlaylistsScreen extends ConsumerWidget {
         MediaQuery.viewInsetsOf(context).bottom +
         98;
 
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        children: <Widget>[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-            child: Column(
-              children: <Widget>[
-                Row(
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        SafeArea(
+          bottom: false,
+          child: Column(
+            children: <Widget>[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                child: Column(
                   children: <Widget>[
-                    const Expanded(
-                      child: Text(
-                        'Playlists',
-                        style: TextStyle(
-                          color: AuroraColors.studioWhite,
-                          fontSize: 28,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.7,
-                        ),
-                      ),
-                    ),
-                    AuroraGlassButton(
-                      compact: true,
-                      expand: false,
-                      icon: FluteIcons.add,
-                      label: 'New',
-                      accentColor: AuroraColors.electricCoralRose,
-                      onPressed: () => _createPlaylist(context, ref),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: <Widget>[
-                    AuroraIconCapsule(
-                      tooltip: 'Import Playlist (Spotify / YouTube / Text)',
-                      icon: FluteIcons.fileDownload,
-                      iconColor: AuroraColors.crispLight,
-                      size: 38,
-                      iconSize: 20,
-                      onPressed: () => _importPlaylistDialog(context, ref),
-                    ),
-                    const SizedBox(width: 8),
-                    AuroraIconCapsule(
-                      tooltip: 'Account & Settings',
-                      icon: FluteIcons.user,
-                      iconColor: AuroraColors.crispLight,
-                      size: 38,
-                      iconSize: 20,
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => SettingsScreen(account: account),
-                          ),
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: ListView(
-              padding: EdgeInsets.fromLTRB(16, 4, 16, bottomListPadding),
-              children: <Widget>[
-                Text(
-                  'Collection',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                    color: AuroraColors.crispLight,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _SmartPlaylistTile(
-                  type: SmartPlaylistType.favorites,
-                  count: favCount,
-                  accent: AuroraColors.studioWhite,
-                  onTap: () =>
-                      _openSmartPlaylist(context, SmartPlaylistType.favorites),
-                ),
-                const SizedBox(height: 20),
-                Text(
-                  'Your playlists',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: -0.3,
-                    color: AuroraColors.crispLight,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                playlistsAsync.when(
-                  loading: () => const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
-                    child: Column(
+                    Row(
                       children: <Widget>[
-                        ShimmerBox(
-                          width: double.infinity,
-                          height: 58,
-                          borderRadius: 16,
+                        const Expanded(
+                          child: Text(
+                            'Playlists',
+                            style: TextStyle(
+                              color: AuroraColors.studioWhite,
+                              fontSize: 26,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.7,
+                            ),
+                          ),
                         ),
-                        SizedBox(height: 10),
-                        ShimmerBox(
-                          width: double.infinity,
-                          height: 58,
-                          borderRadius: 16,
+                        AuroraGlassButton(
+                          compact: true,
+                          expand: false,
+                          icon: FluteIcons.add,
+                          label: 'New',
+                          onPressed: () => _createPlaylist(context, ref),
                         ),
                       ],
                     ),
-                  ),
-                  error: (Object error, _) => Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(
-                      'Could not load playlists: $error',
-                      style: const TextStyle(color: AuroraColors.errorCoral),
+                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: <Widget>[
+                        AuroraIconCapsule(
+                          tooltip: 'Import Playlist (Spotify / YouTube / Text)',
+                          icon: FluteIcons.fileDownload,
+                          iconColor: AuroraColors.crispLight,
+                          size: 38,
+                          iconSize: 20,
+                          onPressed: () => _importPlaylistDialog(context, ref),
+                        ),
+                        const SizedBox(width: 8),
+                        AuroraIconCapsule(
+                          tooltip: 'Account & Settings',
+                          icon: FluteIcons.user,
+                          iconColor: AuroraColors.crispLight,
+                          size: 38,
+                          iconSize: 20,
+                          onPressed: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    SettingsScreen(account: account),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ),
-                  ),
-                  data: (List<PlaylistSummary> playlists) {
-                    if (playlists.isEmpty) {
-                      return AuroraGlassCard(
-                        padding: const EdgeInsets.all(22),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView(
+                  padding: EdgeInsets.fromLTRB(16, 4, 16, bottomListPadding),
+                  children: <Widget>[
+                    Text(
+                      'Collection',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        color: AuroraColors.crispLight,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _SmartPlaylistTile(
+                      type: SmartPlaylistType.favorites,
+                      count: favCount,
+                      accent: AuroraColors.studioWhite,
+                      onTap: () => _openSmartPlaylist(
+                        context,
+                        SmartPlaylistType.favorites,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      'Your playlists',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: -0.3,
+                        color: AuroraColors.crispLight,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    playlistsAsync.when(
+                      loading: () => const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
                         child: Column(
-                          mainAxisSize: MainAxisSize.min,
                           children: <Widget>[
-                            const Icon(
-                              FluteIcons.playlist,
-                              size: 40,
-                              color: AuroraColors.coolGrey,
+                            ShimmerBox(
+                              width: double.infinity,
+                              height: 58,
+                              borderRadius: 16,
                             ),
-                            const SizedBox(height: 10),
-                            Text(
-                              'No custom playlists yet',
-                              style: Theme.of(context).textTheme.titleMedium,
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Create playlists and back them up to playlists.json inside your cloud folder.',
-                              style: Theme.of(context).textTheme.bodyMedium,
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 14),
-                            AuroraAccentButton(
-                              label: 'Create Playlist',
-                              icon: FluteIcons.add,
-                              expand: false,
-                              onPressed: () => _createPlaylist(context, ref),
+                            SizedBox(height: 10),
+                            ShimmerBox(
+                              width: double.infinity,
+                              height: 58,
+                              borderRadius: 16,
                             ),
                           ],
                         ),
-                      );
-                    }
-
-                    final List<PlaylistSummary> pinned = playlists
-                        .where((PlaylistSummary s) => s.playlist.isPinned)
-                        .toList(growable: false);
-
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        if (pinned.isNotEmpty) ...<Widget>[
-                          Text(
-                            'Pinned playlists',
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: -0.2,
-                                  color: AuroraColors.crispLight,
-                                ),
+                      ),
+                      error: (Object error, _) => Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          'Could not load playlists: $error',
+                          style: const TextStyle(
+                            color: AuroraColors.errorCoral,
                           ),
-                          const SizedBox(height: 8),
-                          SizedBox(
-                            height: 108,
-                            child: ListView.separated(
-                              scrollDirection: Axis.horizontal,
-                              itemCount: pinned.length,
-                              separatorBuilder: (_, _) =>
-                                  const SizedBox(width: 10),
-                              itemBuilder: (BuildContext context, int i) {
-                                final PlaylistSummary summary = pinned[i];
-                                return _PinnedPlaylistStripCard(
-                                  summary: summary,
-                                  onTap: () {
-                                    onOpenDetail?.call();
-                                    Navigator.of(context).push(
-                                      MaterialPageRoute<void>(
-                                        builder: (_) => PlaylistDetailScreen(
-                                          playlistId: summary.playlist.id,
-                                          account: account,
-                                        ),
-                                      ),
+                        ),
+                      ),
+                      data: (List<PlaylistSummary> playlists) {
+                        if (playlists.isEmpty) {
+                          return AuroraGlassCard(
+                            padding: const EdgeInsets.all(22),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                const Icon(
+                                  FluteIcons.playlist,
+                                  size: 40,
+                                  color: AuroraColors.coolGrey,
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  'No custom playlists yet',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'Create playlists and back them up to playlists.json inside your cloud folder.',
+                                  style: Theme.of(context).textTheme.bodyMedium,
+                                  textAlign: TextAlign.center,
+                                ),
+                                const SizedBox(height: 14),
+                                AuroraAccentButton(
+                                  label: 'Create Playlist',
+                                  icon: FluteIcons.add,
+                                  expand: false,
+                                  onPressed: () =>
+                                      _createPlaylist(context, ref),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+
+                        final List<PlaylistSummary> pinned = playlists
+                            .where((PlaylistSummary s) => s.playlist.isPinned)
+                            .toList(growable: false);
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            if (pinned.isNotEmpty) ...<Widget>[
+                              Text(
+                                'Pinned playlists',
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: -0.2,
+                                      color: AuroraColors.crispLight,
+                                    ),
+                              ),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                height: 108,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: pinned.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(width: 10),
+                                  itemBuilder: (BuildContext context, int i) {
+                                    final PlaylistSummary summary = pinned[i];
+                                    return _PinnedPlaylistStripCard(
+                                      summary: summary,
+                                      onTap: () {
+                                        onOpenDetail?.call();
+                                        Navigator.of(context).push(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                PlaylistDetailScreen(
+                                                  playlistId:
+                                                      summary.playlist.id,
+                                                  account: account,
+                                                ),
+                                          ),
+                                        );
+                                      },
+                                      onPlay: summary.previewTracks.isEmpty
+                                          ? null
+                                          : () {
+                                              ref
+                                                  .read(
+                                                    playbackControllerProvider
+                                                        .notifier,
+                                                  )
+                                                  .playDriftTracks(
+                                                    summary.previewTracks,
+                                                    queueContextId:
+                                                        'playlist:${summary.playlist.id}',
+                                                  );
+                                            },
                                     );
                                   },
-                                  onPlay: summary.previewTracks.isEmpty
-                                      ? null
-                                      : () {
-                                          ref
-                                              .read(
-                                                playbackControllerProvider
-                                                    .notifier,
-                                              )
-                                              .playDriftTracks(
-                                                summary.previewTracks,
-                                                queueContextId:
-                                                    'playlist:${summary.playlist.id}',
-                                              );
-                                        },
-                                );
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: 16),
-                        ],
-                        LayoutBuilder(
-                          builder:
-                              (
-                                BuildContext context,
-                                BoxConstraints constraints,
-                              ) {
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                            ],
+                            LayoutBuilder(
+                              builder: (BuildContext context, BoxConstraints constraints) {
                                 final int columns = constraints.maxWidth >= 560
                                     ? 3
                                     : 2;
@@ -337,16 +345,19 @@ class PlaylistsScreen extends ConsumerWidget {
                                   },
                                 );
                               },
-                        ),
-                      ],
-                    );
-                  },
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        const StatusBarScrollScrim(),
+      ],
     );
   }
 
@@ -629,101 +640,79 @@ class _SmartPlaylistTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color surface = Theme.of(context).colorScheme.surface;
-    final Color primary = Theme.of(context).colorScheme.primary;
-    final Color secondary = Theme.of(context).colorScheme.secondary;
     return AuroraSpringPressable(
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(18),
-        child: CustomPaint(
-          foregroundPainter: const AuroraSpecularBorderPainter(
-            borderRadius: 18,
-            strokeWidth: 1.0,
-            topAlpha: 0.28,
-            midAlpha: 0.08,
-            bottomAlpha: 0.14,
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[
-                  Color.lerp(surface, primary, 0.42)!,
-                  Color.lerp(surface, secondary, 0.32)!,
-                ],
-              ),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: primary.withValues(alpha: 0.24),
-                  blurRadius: 10,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+        borderRadius: BorderRadius.circular(14),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[Color(0xFF4F1D32), Color(0xFF28121E)],
             ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(18),
-                onTap: onTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 14,
-                  ),
-                  child: Row(
-                    children: <Widget>[
-                      Container(
-                        width: 46,
-                        height: 46,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(13),
-                          color: Colors.white.withValues(alpha: 0.16),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.24),
-                            width: 0.85,
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.08),
+              width: 0.75,
+            ),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
+                child: Row(
+                  children: <Widget>[
+                    Container(
+                      width: 46,
+                      height: 46,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        color: Colors.white.withValues(alpha: 0.14),
+                      ),
+                      child: Icon(type.icon, color: Colors.white, size: 22),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            type.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AuroraColors.studioWhite,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 16,
+                              letterSpacing: -0.2,
+                            ),
                           ),
-                        ),
-                        child: Icon(type.icon, color: Colors.white, size: 23),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              type.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: AuroraColors.studioWhite,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 16,
-                                letterSpacing: -0.2,
-                              ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '$count ${count == 1 ? 'song' : 'songs'}',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.78),
+                              fontSize: 12.5,
+                              fontFeatures: const <FontFeature>[
+                                FontFeature.tabularFigures(),
+                              ],
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '$count ${count == 1 ? 'song' : 'songs'}',
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.78),
-                                fontSize: 12.5,
-                                fontFeatures: const <FontFeature>[
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                      const Icon(
-                        FluteIcons.chevronRight,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                    ],
-                  ),
+                    ),
+                    const Icon(
+                      FluteIcons.chevronRight,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -755,28 +744,16 @@ class _PlaylistCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return AuroraSpringPressable(
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(12),
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             AspectRatio(
               aspectRatio: 1.0,
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: <BoxShadow>[
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.36),
-                      blurRadius: 10,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: _PlaylistCollageArt(
-                  artworkUrls: summary.previewArtworkUrls,
-                  customCoverPath: summary.playlist.customCoverPath,
-                ),
+              child: _PlaylistCollageArt(
+                artworkUrls: summary.previewArtworkUrls,
+                customCoverPath: summary.playlist.customCoverPath,
               ),
             ),
             const SizedBox(height: 8),
@@ -791,8 +768,8 @@ class _PlaylistCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          color: AuroraColors.crispLight,
-                          fontWeight: FontWeight.w700,
+                          color: AuroraColors.studioWhite,
+                          fontWeight: FontWeight.w600,
                           fontSize: 14,
                         ),
                       ),
@@ -804,6 +781,9 @@ class _PlaylistCard extends StatelessWidget {
                         style: const TextStyle(
                           color: AuroraColors.coolGrey,
                           fontSize: 12,
+                          fontFeatures: <FontFeature>[
+                            FontFeature.tabularFigures(),
+                          ],
                         ),
                       ),
                     ],
@@ -959,7 +939,7 @@ class _PlaylistCollageArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final BorderRadius radius = BorderRadius.circular(16);
+    final BorderRadius radius = BorderRadius.circular(12);
     final String? cleanCustom = customCoverPath?.trim();
     if (cleanCustom != null && cleanCustom.isNotEmpty) {
       final io.File file = io.File(cleanCustom);

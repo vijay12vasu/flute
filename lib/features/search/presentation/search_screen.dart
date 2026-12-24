@@ -621,245 +621,250 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     final double bottomPadding =
         (currentRemoteFileId != null ? 82 : 18) + bottomDockSpace;
 
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        children: <Widget>[
-          // Editorial Header & Sculpted Frosted Paste-Link Control
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
-            child: Row(
-              children: <Widget>[
-                const Expanded(
-                  child: Text(
-                    'Search',
-                    style: TextStyle(
-                      color: AuroraColors.studioWhite,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.7,
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        SafeArea(
+          bottom: false,
+          child: Column(
+            children: <Widget>[
+              // Header & Paste-Link Control
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+                child: Row(
+                  children: <Widget>[
+                    const Expanded(
+                      child: Text(
+                        'Search',
+                        style: TextStyle(
+                          color: AuroraColors.studioWhite,
+                          fontSize: 26,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.7,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-                AuroraIconCapsule(
-                  tooltip: 'Paste Link',
-                  icon: Icons.add_link_rounded,
-                  iconColor: AuroraColors.studioWhite,
-                  size: 40,
-                  iconSize: 20,
-                  onPressed: () =>
-                      showPasteAnyLinkDialog(context, account: widget.account),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.09),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: _searchFocusNode.hasFocus
-                          ? Colors.white.withValues(alpha: 0.34)
-                          : Colors.white.withValues(alpha: 0.16),
-                      width: 0.9,
+                    AuroraIconCapsule(
+                      tooltip: 'Paste Link',
+                      icon: Icons.add_link_rounded,
+                      iconColor: AuroraColors.studioWhite,
+                      size: 40,
+                      iconSize: 20,
+                      onPressed: () => showPasteAnyLinkDialog(
+                        context,
+                        account: widget.account,
+                      ),
                     ),
-                    boxShadow: <BoxShadow>[
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.25),
-                        blurRadius: 10,
-                        offset: const Offset(0, 6),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: <Widget>[
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        color:
+                            Theme.of(context).scaffoldBackgroundColor ==
+                                AuroraColors.studioCanvas
+                            ? const Color(0xFF1A1A1F)
+                            : Theme.of(context).colorScheme.surface,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: _searchFocusNode.hasFocus
+                              ? Colors.white.withValues(alpha: 0.18)
+                              : AuroraColors.hairlineDivider,
+                          width: _searchFocusNode.hasFocus ? 1.0 : 0.75,
+                        ),
+                      ),
+                      child: SizedBox(
+                        height: 48,
+                        child: TextField(
+                          controller: _searchController,
+                          focusNode: _searchFocusNode,
+                          textInputAction: TextInputAction.search,
+                          onChanged: (String val) {
+                            setState(() {});
+                            searchController.setQuery(val);
+                          },
+                          onSubmitted: searchController.submitNow,
+                          decoration: InputDecoration(
+                            hintText: 'What do you want to listen to?',
+                            filled: false,
+                            border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
+                            prefixIcon: const Icon(
+                              FluteIcons.search,
+                              color: AuroraColors.coolGrey,
+                              size: 21,
+                            ),
+                            suffixIcon: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                if (_searchController.text.isNotEmpty)
+                                  IconButton(
+                                    tooltip: 'Clear online search',
+                                    icon: const Icon(
+                                      FluteIcons.close,
+                                      color: AuroraColors.coolGrey,
+                                    ),
+                                    onPressed: () {
+                                      _searchController.clear();
+                                      searchController.clear();
+                                      setState(() {});
+                                    },
+                                  ),
+                                IconButton(
+                                  tooltip: 'Voice search',
+                                  icon: const Icon(
+                                    FluteIcons.microphone,
+                                    color: AuroraColors.coolGrey,
+                                  ),
+                                  onPressed: _startVoiceSearch,
+                                ),
+                              ],
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    if ((searchState.isLoading ||
+                            searchState.isPartialRefreshing) &&
+                        searchState.results.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 6),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          minHeight: 2,
+                          backgroundColor: Theme.of(context).colorScheme.surface
+                              .withValues(alpha: 0.8),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Theme.of(context).colorScheme.primary,
+                          ),
+                        ),
                       ),
                     ],
-                  ),
-                  child: SizedBox(
-                    height: 52,
-                    child: TextField(
-                      controller: _searchController,
-                      focusNode: _searchFocusNode,
-                      textInputAction: TextInputAction.search,
-                      onChanged: (String val) {
-                        setState(() {});
-                        searchController.setQuery(val);
-                      },
-                      onSubmitted: searchController.submitNow,
-                      decoration: InputDecoration(
-                        hintText: 'What do you want to listen to?',
-                        filled: false,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        prefixIcon: const Icon(
-                          FluteIcons.search,
-                          color: AuroraColors.coolGrey,
-                          size: 21,
-                        ),
-                        suffixIcon: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: <Widget>[
-                            if (_searchController.text.isNotEmpty)
-                              IconButton(
-                                tooltip: 'Clear online search',
-                                icon: const Icon(
-                                  FluteIcons.close,
-                                  color: AuroraColors.coolGrey,
-                                ),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  searchController.clear();
-                                  setState(() {});
-                                },
-                              ),
-                            IconButton(
-                              tooltip: 'Voice search',
-                              icon: const Icon(
-                                FluteIcons.microphone,
-                                color: AuroraColors.coolGrey,
-                              ),
-                              onPressed: _startVoiceSearch,
-                            ),
-                          ],
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 14,
+                    if (searchState.query.trim().length >= 2) ...<Widget>[
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 36,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: OnlineSearchCategory.values
+                              .map((OnlineSearchCategory category) {
+                                final bool selected =
+                                    searchState.categoryFilter == category;
+                                return Padding(
+                                  padding: const EdgeInsets.only(right: 8),
+                                  child: AuroraFilterCapsule(
+                                    label: category.label,
+                                    selected: selected,
+                                    onTap: () => searchController
+                                        .setCategoryFilter(category),
+                                  ),
+                                );
+                              })
+                              .toList(growable: false),
                         ),
                       ),
-                    ),
-                  ),
-                ),
-                if ((searchState.isLoading ||
-                        searchState.isPartialRefreshing) &&
-                    searchState.results.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: 6),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(999),
-                    child: LinearProgressIndicator(
-                      minHeight: 2,
-                      backgroundColor: Theme.of(context).colorScheme.surface
-                          .withValues(alpha: 0.8),
-                      valueColor: AlwaysStoppedAnimation<Color>(
-                        Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                  ),
-                ],
-                if (searchState.query.trim().length >= 2) ...<Widget>[
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    height: 36,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      children: OnlineSearchCategory.values
-                          .map((OnlineSearchCategory category) {
-                            final bool selected =
-                                searchState.categoryFilter == category;
-                            return Padding(
-                              padding: const EdgeInsets.only(right: 8),
-                              child: AuroraFilterCapsule(
-                                label: category.label,
-                                selected: selected,
-                                onTap: () => searchController.setCategoryFilter(
-                                  category,
-                                ),
-                              ),
-                            );
-                          })
-                          .toList(growable: false),
-                    ),
-                  ),
-                  if (searchState.correctedQuery != null) ...<Widget>[
-                    const SizedBox(height: 6),
-                    InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () =>
-                          _applySuggestion(searchState.correctedQuery!),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 2),
-                        child: Text.rich(
-                          TextSpan(
-                            children: <InlineSpan>[
-                              const TextSpan(
-                                text: 'Did you mean: ',
-                                style: TextStyle(
-                                  color: AuroraColors.mutedSlate,
-                                  fontSize: 12.5,
-                                ),
-                              ),
+                      if (searchState.correctedQuery != null) ...<Widget>[
+                        const SizedBox(height: 6),
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () =>
+                              _applySuggestion(searchState.correctedQuery!),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Text.rich(
                               TextSpan(
-                                text: searchState.correctedQuery!,
-                                style: const TextStyle(
-                                  color: AuroraColors.electricMintCyan,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12.5,
-                                  decoration: TextDecoration.underline,
-                                ),
+                                children: <InlineSpan>[
+                                  const TextSpan(
+                                    text: 'Did you mean: ',
+                                    style: TextStyle(
+                                      color: AuroraColors.mutedSlate,
+                                      fontSize: 12.5,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: searchState.correctedQuery!,
+                                    style: const TextStyle(
+                                      color: AuroraColors.studioWhite,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 12.5,
+                                      decoration: TextDecoration.underline,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                  ],
-                  if (searchState.suggestions.isNotEmpty) ...<Widget>[
-                    const SizedBox(height: 6),
-                    SizedBox(
-                      height: 30,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: searchState.suggestions.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 6),
-                        itemBuilder: (BuildContext context, int i) {
-                          final String s = searchState.suggestions[i];
-                          return ActionChip(
-                            label: Text(
-                              s,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AuroraColors.crispLight,
-                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            backgroundColor: Theme.of(context)
-                                .colorScheme
-                                .surface,
-                            side: BorderSide.none,
-                            padding: EdgeInsets.zero,
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
-                            onPressed: () {
-                              HapticFeedback.selectionClick();
-                              _applySuggestion(s);
+                          ),
+                        ),
+                      ],
+                      if (searchState.suggestions.isNotEmpty) ...<Widget>[
+                        const SizedBox(height: 6),
+                        SizedBox(
+                          height: 30,
+                          child: ListView.separated(
+                            scrollDirection: Axis.horizontal,
+                            itemCount: searchState.suggestions.length,
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(width: 6),
+                            itemBuilder: (BuildContext context, int i) {
+                              final String s = searchState.suggestions[i];
+                              return ActionChip(
+                                label: Text(
+                                  s,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AuroraColors.crispLight,
+                                  ),
+                                ),
+                                backgroundColor: Theme.of(context)
+                                    .colorScheme
+                                    .surface,
+                                side: BorderSide.none,
+                                padding: EdgeInsets.zero,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                onPressed: () {
+                                  HapticFeedback.selectionClick();
+                                  _applySuggestion(s);
+                                },
+                              );
                             },
-                          );
-                        },
-                      ),
-                    ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ],
-                ],
-              ],
-            ),
-          ),
+                ),
+              ),
 
-          Expanded(
-            child: _buildBody(
-              context: context,
-              searchState: searchState,
-              searchController: searchController,
-              currentRemoteFileId: currentRemoteFileId,
-              isPlaybackPlaying: isPlaybackPlaying,
-              savedByRemoteId: savedByRemoteId,
-              savedIndex: savedIndex,
-              bottomPadding: bottomPadding,
-            ),
+              Expanded(
+                child: _buildBody(
+                  context: context,
+                  searchState: searchState,
+                  searchController: searchController,
+                  currentRemoteFileId: currentRemoteFileId,
+                  isPlaybackPlaying: isPlaybackPlaying,
+                  savedByRemoteId: savedByRemoteId,
+                  savedIndex: savedIndex,
+                  bottomPadding: bottomPadding,
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+        const StatusBarScrollScrim(),
+      ],
     );
   }
 
@@ -1165,10 +1170,12 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: i < 3
-                                          ? AuroraColors.electricCoralRose
+                                          ? AuroraColors.studioWhite
                                           : AuroraColors.coolGrey,
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: i < 3 ? 17 : 14,
+                                      fontWeight: i < 3
+                                          ? FontWeight.w700
+                                          : FontWeight.w600,
+                                      fontSize: i < 3 ? 16 : 14,
                                       fontFeatures: tabularNumericFeatures,
                                     ),
                                   ),
@@ -1179,21 +1186,20 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                   children: <Widget>[
                                     OnlineTrackArtwork(
                                       artworkUrl: item.artworkUrl,
-                                      size: 54,
-                                      borderRadius: 10,
+                                      size: 52,
+                                      borderRadius: 8,
                                       cacheSize: 144,
                                     ),
                                     if (isCurrent)
                                       Container(
-                                        width: 54,
-                                        height: 54,
+                                        width: 52,
+                                        height: 52,
                                         decoration: BoxDecoration(
-                                          color: Theme.of(context)
-                                              .colorScheme
-                                              .primary
-                                              .withValues(alpha: 0.30),
+                                          color: Colors.black.withValues(
+                                            alpha: 0.54,
+                                          ),
                                           borderRadius: BorderRadius.circular(
-                                            10,
+                                            8,
                                           ),
                                         ),
                                         child: Center(
@@ -1215,10 +1221,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         MarqueeText(
                                           item.title,
                                           style: const TextStyle(
-                                            color:
-                                                AuroraColors.electricMintCyan,
+                                            color: AuroraColors.studioWhite,
                                             fontWeight: FontWeight.w700,
-                                            fontSize: 14,
+                                            fontSize: 15,
                                           ),
                                         )
                                       else
@@ -1227,9 +1232,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
-                                            color: AuroraColors.crispLight,
+                                            color: AuroraColors.studioWhite,
                                             fontWeight: FontWeight.w600,
-                                            fontSize: 14,
+                                            fontSize: 15,
                                           ),
                                         ),
                                       if (item.artist?.trim().isNotEmpty ??
@@ -1239,8 +1244,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                           maxLines: 1,
                                           overflow: TextOverflow.ellipsis,
                                           style: const TextStyle(
-                                            color: AuroraColors.mutedSlate,
-                                            fontSize: 12,
+                                            color: AuroraColors.coolGrey,
+                                            fontSize: 13,
                                           ),
                                         ),
                                     ],
@@ -1290,34 +1295,29 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               itemCount: _browseTiles.length,
               itemBuilder: (BuildContext context, int index) {
                 final ({String label, String query}) tile = _browseTiles[index];
-                final Color surface = Theme.of(context).colorScheme.surface;
-                final Color primary = Theme.of(context).colorScheme.primary;
-                final Color secondary = Theme.of(context).colorScheme.secondary;
-                final Color tileAccent = switch (index % 5) {
-                  0 => primary,
-                  1 => secondary,
-                  2 => Color.lerp(primary, secondary, 0.35)!,
-                  3 => Color.lerp(primary, secondary, 0.68)!,
-                  _ => Color.lerp(secondary, surface, 0.42)!,
-                };
-                final Color tileSurface = Color.lerp(
-                  surface,
-                  tileAccent,
-                  0.36,
-                )!;
+                const List<Color> editorialPalette = <Color>[
+                  Color(0xFF25374D),
+                  Color(0xFF6A352C),
+                  Color(0xFF244235),
+                  Color(0xFF572536),
+                  Color(0xFF5B4021),
+                  Color(0xFF2D2E48),
+                ];
+                final Color tileBase =
+                    editorialPalette[index % editorialPalette.length];
                 final bool busy = _loadingBrowseLabel == tile.label;
                 return RepaintBoundary(
                   child: AuroraSpringPressable(
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(12),
                       child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: <Color>[
-                              tileSurface,
-                              Color.lerp(tileSurface, surface, 0.40)!,
+                              tileBase,
+                              Color.lerp(tileBase, Colors.black, 0.24)!,
                             ],
                           ),
                         ),
@@ -1329,6 +1329,22 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             child: SizedBox.expand(
                               child: Stack(
                                 children: <Widget>[
+                                  Positioned.fill(
+                                    child: DecoratedBox(
+                                      decoration: BoxDecoration(
+                                        gradient: RadialGradient(
+                                          center: const Alignment(-0.7, -0.7),
+                                          radius: 1.4,
+                                          colors: <Color>[
+                                            Colors.white.withValues(
+                                              alpha: 0.14,
+                                            ),
+                                            Colors.transparent,
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                   Positioned(
                                     right: -10,
                                     bottom: -10,
@@ -1339,19 +1355,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         height: 54,
                                         decoration: BoxDecoration(
                                           color: Colors.white.withValues(
-                                            alpha: 0.16,
+                                            alpha: 0.14,
                                           ),
                                           borderRadius: BorderRadius.circular(
                                             8,
                                           ),
-                                          boxShadow: <BoxShadow>[
-                                            BoxShadow(
-                                              color: Colors.black.withValues(
-                                                alpha: 0.25,
-                                              ),
-                                              blurRadius: 8,
-                                            ),
-                                          ],
                                         ),
                                         child: Icon(
                                           Icons.music_note_rounded,
@@ -2127,28 +2135,21 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                           children: <Widget>[
                             DecoratedBox(
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(10),
-                                boxShadow: <BoxShadow>[
-                                  BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.32),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
+                                borderRadius: BorderRadius.circular(8),
                               ),
                               child: OnlineTrackArtwork(
                                 artworkUrl: item.artworkUrl,
-                                size: 56,
-                                borderRadius: 10,
+                                size: 52,
+                                borderRadius: 8,
                               ),
                             ),
                             if (isCurrent)
                               Container(
-                                width: 56,
-                                height: 56,
+                                width: 52,
+                                height: 52,
                                 decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.56),
-                                  borderRadius: BorderRadius.circular(10),
+                                  color: Colors.black.withValues(alpha: 0.54),
+                                  borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Center(
                                   child: AnimatedMiniEqualizer(
@@ -2168,9 +2169,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                 MarqueeText(
                                   item.title,
                                   style: const TextStyle(
-                                    color: AuroraColors.electricMintCyan,
+                                    color: AuroraColors.studioWhite,
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 14.5,
+                                    fontSize: 15,
                                   ),
                                 )
                               else
@@ -2179,9 +2180,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: AuroraColors.crispLight,
+                                    color: AuroraColors.studioWhite,
                                     fontWeight: FontWeight.w600,
-                                    fontSize: 14.5,
+                                    fontSize: 15,
                                   ),
                                 ),
                               const SizedBox(height: 3),
@@ -2194,8 +2195,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
                                         style: const TextStyle(
-                                          color: AuroraColors.mutedSlate,
-                                          fontSize: 12,
+                                          color: AuroraColors.coolGrey,
+                                          fontSize: 13,
                                         ),
                                       ),
                                     ),
@@ -2204,8 +2205,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                       const Text(
                                         ' • ',
                                         style: TextStyle(
-                                          color: AuroraColors.mutedSlate,
-                                          fontSize: 11,
+                                          color: AuroraColors.coolGrey,
+                                          fontSize: 12,
                                         ),
                                       ),
                                     Text(
@@ -2215,8 +2216,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                         ),
                                       ),
                                       style: const TextStyle(
-                                        color: AuroraColors.mutedSlate,
-                                        fontSize: 11,
+                                        color: AuroraColors.coolGrey,
+                                        fontSize: 12,
                                         fontFeatures: tabularNumericFeatures,
                                       ),
                                     ),
@@ -2235,7 +2236,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                             isSaved
                                 ? Icons.check_circle_rounded
                                 : Icons.playlist_add_rounded,
-                            color: AuroraColors.electricMintCyan,
+                            color: isSaved
+                                ? AuroraColors.statusEmerald
+                                : AuroraColors.coolGrey,
                           ),
                           onPressed: () => _handleSongAction(
                             'add_playlist',
@@ -2278,7 +2281,7 @@ class _SectionHeading extends StatelessWidget {
       label,
       style: TextStyle(
         color: muted ? AuroraColors.coolGrey : AuroraColors.studioWhite,
-        fontSize: muted ? 16 : 20,
+        fontSize: muted ? 15 : 18,
         fontWeight: muted ? FontWeight.w600 : FontWeight.w700,
         letterSpacing: muted ? -0.2 : -0.3,
       ),
@@ -2317,143 +2320,105 @@ class _TopResultCard extends ConsumerWidget {
 
     return AuroraSpringPressable(
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: CustomPaint(
-          foregroundPainter: const AuroraSpecularBorderPainter(
-            borderRadius: 20,
-            strokeWidth: 1.0,
-            topAlpha: 0.26,
-            midAlpha: 0.08,
-            bottomAlpha: 0.14,
-          ),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[
-                  cardTint.withValues(alpha: 0.88),
-                  surface.withValues(alpha: 0.82),
-                ],
-              ),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: (artAccent ?? Colors.black).withValues(alpha: 0.24),
-                  blurRadius: 10,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+        borderRadius: BorderRadius.circular(14),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[cardTint, surface],
             ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(20),
-                onTap: onPlay,
-                onLongPress: onLongPress,
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Row(
-                    children: <Widget>[
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(14),
-                          boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: (artAccent ?? Colors.black).withValues(
-                                alpha: 0.38,
-                              ),
-                              blurRadius: 10,
-                              offset: const Offset(0, 6),
+            border: Border.all(
+              color: AuroraColors.hairlineDivider,
+              width: 0.75,
+            ),
+          ),
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: onPlay,
+              onLongPress: onLongPress,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: <Widget>[
+                    OnlineTrackArtwork(
+                      artworkUrl: item.artworkUrl,
+                      size: 74,
+                      borderRadius: 10,
+                      cacheSize: 152,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          Text(
+                            item.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AuroraColors.studioWhite,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 17.5,
+                              letterSpacing: -0.3,
                             ),
-                          ],
-                        ),
-                        child: OnlineTrackArtwork(
-                          artworkUrl: item.artworkUrl,
-                          size: 76,
-                          borderRadius: 14,
-                          cacheSize: 152,
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            Text(
-                              item.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: isCurrent
-                                    ? AuroraColors.statusEmerald
-                                    : AuroraColors.studioWhite,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 18,
-                                letterSpacing: -0.3,
-                              ),
-                            ),
-                            if (item.searchSubtitle != null) ...<Widget>[
-                              const SizedBox(height: 4),
-                              GestureDetector(
-                                onTap: onTapArtist,
-                                child: Text(
-                                  item.searchSubtitle!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.74),
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                  ),
+                          ),
+                          if (item.searchSubtitle != null) ...<Widget>[
+                            const SizedBox(height: 4),
+                            GestureDetector(
+                              onTap: onTapArtist,
+                              child: Text(
+                                item.searchSubtitle!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: AuroraColors.coolGrey,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
                                 ),
                               ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      AuroraIconCapsule(
-                        tooltip: isSaved
-                            ? 'Saved in collection'
-                            : 'Add to Playlist',
-                        icon: isSaved
-                            ? Icons.check_circle_rounded
-                            : Icons.add_rounded,
-                        iconColor: isSaved
-                            ? AuroraColors.statusEmerald
-                            : AuroraColors.studioWhite,
-                        size: 38,
-                        iconSize: 20,
-                        onPressed: onAddToPlaylist,
-                      ),
-                      const SizedBox(width: 8),
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: AuroraColors.auroraAccentGradient,
-                          boxShadow: <BoxShadow>[
-                            BoxShadow(
-                              color: Colors.white.withValues(alpha: 0.25),
-                              blurRadius: 10,
-                              offset: const Offset(0, 4),
                             ),
                           ],
-                        ),
-                        child: IconButton(
-                          tooltip: 'Play Top Result',
-                          padding: EdgeInsets.zero,
-                          icon: Icon(
-                            Icons.play_arrow_rounded,
-                            color: Theme.of(context).colorScheme.onPrimary,
-                            size: 26,
-                          ),
-                          onPressed: onPlay,
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                    AuroraIconCapsule(
+                      tooltip: isSaved
+                          ? 'Saved in collection'
+                          : 'Add to Playlist',
+                      icon: isSaved
+                          ? Icons.check_circle_rounded
+                          : Icons.add_rounded,
+                      iconColor: isSaved
+                          ? AuroraColors.statusEmerald
+                          : AuroraColors.studioWhite,
+                      size: 38,
+                      iconSize: 20,
+                      onPressed: onAddToPlaylist,
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AuroraColors.studioWhite,
+                      ),
+                      child: IconButton(
+                        tooltip: 'Play Top Result',
+                        padding: EdgeInsets.zero,
+                        icon: const Icon(
+                          Icons.play_arrow_rounded,
+                          color: AuroraColors.studioCanvas,
+                          size: 26,
+                        ),
+                        onPressed: onPlay,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),

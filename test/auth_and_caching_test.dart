@@ -365,7 +365,7 @@ void main() {
       expect(cloud.signOutCount, 1);
       expect(cloud.deletedIds, isEmpty);
       expect(await db.select(db.tracks).get(), isEmpty);
-      expect(find.text('Sign in with Google'), findsOneWidget);
+      expect(find.text('Continue with Google'), findsOneWidget);
 
       expect(tester.takeException(), isNull);
     },

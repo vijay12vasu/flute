@@ -631,266 +631,254 @@ class _AddToPlaylistSheetContentState
 
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxHeight),
-      child: Material(
-        color: Theme.of(context).colorScheme.surface,
-        shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-          side: BorderSide(color: AuroraColors.glassBorder),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 12, 12, 10),
-                child: Row(
-                  children: <Widget>[
-                    if (previewTrack != null) ...<Widget>[
-                      OnlineTrackArtwork(
-                        artworkUrl: previewTrack.artworkUrl,
-                        size: 42,
-                        borderRadius: 10,
-                      ),
-                      const SizedBox(width: 12),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          Text(
-                            widget.headerTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AuroraColors.crispLight,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                            ),
-                          ),
-                          Text(
-                            previewTrack?.artist?.trim().isNotEmpty == true
-                                ? previewTrack!.artist!
-                                : 'Tap playlist to save immediately',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AuroraColors.mutedSlate,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 12, 10),
+              child: Row(
+                children: <Widget>[
+                  if (previewTrack != null) ...<Widget>[
+                    OnlineTrackArtwork(
+                      artworkUrl: previewTrack.artworkUrl,
+                      size: 42,
+                      borderRadius: 10,
                     ),
-                    TextButton.icon(
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('New'),
-                      onPressed: () async {
-                        final NavigatorState navigator = Navigator.of(context);
-                        final String? name = await showPlaylistNameDialog(
-                          context,
-                          title: 'New Playlist',
-                          confirmLabel: 'Create',
-                        );
-                        if (name == null) {
-                          return;
-                        }
-                        final Playlist created = await repo.createPlaylist(
-                          name: name,
-                        );
-                        for (final Track t in widget.tracks) {
-                          await repo.addTrackToPlaylist(
-                            playlistId: created.id,
-                            trackId: t.id,
-                          );
-                        }
-                        if (mounted && navigator.canPop()) {
-                          navigator.pop();
-                        }
-                        unawaited(
-                          ref
-                              .read(playbackPreferencesProvider.notifier)
-                              .setLastUsedPlaylistId(created.id),
-                        );
-                        unawaited(
-                          triggerPlaylistBackupBestEffort(
-                            ref,
-                            widget.cloudType,
-                          ),
-                        );
-                      },
-                    ),
+                    const SizedBox(width: 12),
                   ],
-                ),
-              ),
-              const Divider(height: 1),
-              // Liked Songs Top Shortcut
-              ListTile(
-                dense: true,
-                leading: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    gradient: AuroraColors.auroraAccentGradient,
-                  ),
-                  child: const Icon(
-                    Icons.favorite_rounded,
-                    size: 19,
-                    color: AuroraColors.midnightInk,
-                  ),
-                ),
-                title: const Text(
-                  'Liked Songs',
-                  style: TextStyle(
-                    color: AuroraColors.crispLight,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                subtitle: const Text(
-                  'Instant favorite collection',
-                  style: TextStyle(
-                    color: AuroraColors.mutedSlate,
-                    fontSize: 11.5,
-                  ),
-                ),
-                trailing: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
-                  child: _likedJustToggled
-                      ? const Icon(
-                          Icons.check_circle_rounded,
-                          key: ValueKey<String>('liked-ok'),
-                          color: AuroraColors.electricMintCyan,
-                        )
-                      : const Icon(
-                          Icons.favorite_border_rounded,
-                          key: ValueKey<String>('liked-idle'),
-                          color: AuroraColors.mutedSlate,
-                        ),
-                ),
-                onTap: _saveToLikedSongs,
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: playlistsAsync.when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (Object err, _) => Center(child: Text(err.toString())),
-                  data: (List<PlaylistSummary> rawSummaries) {
-                    if (rawSummaries.isEmpty) {
-                      return const Center(
-                        child: Padding(
-                          padding: EdgeInsets.all(20),
-                          child: Text(
-                            'No custom playlists yet. Tap "New" to create one.',
-                            style: TextStyle(color: AuroraColors.mutedSlate),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          widget.headerTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AuroraColors.crispLight,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
                           ),
                         ),
+                        Text(
+                          previewTrack?.artist?.trim().isNotEmpty == true
+                              ? previewTrack!.artist!
+                              : 'Tap playlist to save immediately',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AuroraColors.mutedSlate,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('New'),
+                    onPressed: () async {
+                      final NavigatorState navigator = Navigator.of(context);
+                      final String? name = await showPlaylistNameDialog(
+                        context,
+                        title: 'New Playlist',
+                        confirmLabel: 'Create',
                       );
-                    }
-                    // Prioritize Last Used -> Pinned -> Remaining
-                    final List<PlaylistSummary> sorted =
-                        List<PlaylistSummary>.from(rawSummaries)..sort((a, b) {
-                          final int aRank = a.playlist.id == lastUsedId
-                              ? 0
-                              : (a.playlist.isPinned ? 1 : 2);
-                          final int bRank = b.playlist.id == lastUsedId
-                              ? 0
-                              : (b.playlist.isPinned ? 1 : 2);
-                          return aRank.compareTo(bRank);
-                        });
-
-                    return ListView.builder(
-                      itemCount: sorted.length,
-                      itemBuilder: (BuildContext context, int index) {
-                        final PlaylistSummary summary = sorted[index];
-                        final int pid = summary.playlist.id;
-                        final bool isJustAdded = _justAddedPlaylistId == pid;
-                        final bool checked = _checkedIds.contains(pid);
-                        final String badge = pid == lastUsedId
-                            ? ' • Last Used'
-                            : (summary.playlist.isPinned ? ' • Pinned' : '');
-
-                        return ListTile(
-                          leading: OnlineTrackArtwork(
-                            artworkUrl: summary.previewArtworkUrls.isNotEmpty
-                                ? summary.previewArtworkUrls.first
-                                : null,
-                            size: 40,
-                            borderRadius: 9,
-                          ),
-                          title: Text(
-                            summary.playlist.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AuroraColors.crispLight,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          subtitle: Text(
-                            '${summary.trackCount} ${summary.trackCount == 1 ? 'song' : 'songs'}$badge',
-                            style: const TextStyle(
-                              color: AuroraColors.mutedSlate,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              if (isJustAdded)
-                                const Padding(
-                                  padding: EdgeInsets.only(right: 6),
-                                  child: Icon(
-                                    Icons.check_circle_rounded,
-                                    color: AuroraColors.electricMintCyan,
-                                  ),
-                                ),
-                              Checkbox(
-                                value: checked,
-                                activeColor: AuroraColors.electricMintCyan,
-                                checkColor: AuroraColors.midnightInk,
-                                onChanged: (bool? v) {
-                                  HapticFeedback.selectionClick();
-                                  setState(() {
-                                    if (v == true) {
-                                      _checkedIds.add(pid);
-                                    } else {
-                                      _checkedIds.remove(pid);
-                                    }
-                                  });
-                                },
-                              ),
-                            ],
-                          ),
-                          onTap: () => _saveToSinglePlaylist(summary),
+                      if (name == null) {
+                        return;
+                      }
+                      final Playlist created = await repo.createPlaylist(
+                        name: name,
+                      );
+                      for (final Track t in widget.tracks) {
+                        await repo.addTrackToPlaylist(
+                          playlistId: created.id,
+                          trackId: t.id,
                         );
-                      },
-                    );
-                  },
+                      }
+                      if (mounted && navigator.canPop()) {
+                        navigator.pop();
+                      }
+                      unawaited(
+                        ref
+                            .read(playbackPreferencesProvider.notifier)
+                            .setLastUsedPlaylistId(created.id),
+                      );
+                      unawaited(
+                        triggerPlaylistBackupBestEffort(ref, widget.cloudType),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            // Liked Songs Top Shortcut
+            ListTile(
+              dense: true,
+              leading: Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  gradient: AuroraColors.auroraAccentGradient,
+                ),
+                child: const Icon(
+                  Icons.favorite_rounded,
+                  size: 19,
+                  color: AuroraColors.midnightInk,
                 ),
               ),
-              if (_checkedIds.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(44),
-                      backgroundColor: AuroraColors.electricMintCyan,
-                      foregroundColor: AuroraColors.midnightInk,
-                    ),
-                    icon: const Icon(Icons.playlist_add_check_rounded),
-                    label: Text(
-                      'Add to ${_checkedIds.length} ${_checkedIds.length == 1 ? 'Playlist' : 'Playlists'}',
-                    ),
-                    onPressed: () => _saveCheckedBatch(
-                      playlistsAsync.value ?? const <PlaylistSummary>[],
-                    ),
+              title: const Text(
+                'Liked Songs',
+                style: TextStyle(
+                  color: AuroraColors.crispLight,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              subtitle: const Text(
+                'Instant favorite collection',
+                style: TextStyle(
+                  color: AuroraColors.mutedSlate,
+                  fontSize: 11.5,
+                ),
+              ),
+              trailing: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 180),
+                child: _likedJustToggled
+                    ? const Icon(
+                        Icons.check_circle_rounded,
+                        key: ValueKey<String>('liked-ok'),
+                        color: AuroraColors.electricMintCyan,
+                      )
+                    : const Icon(
+                        Icons.favorite_border_rounded,
+                        key: ValueKey<String>('liked-idle'),
+                        color: AuroraColors.mutedSlate,
+                      ),
+              ),
+              onTap: _saveToLikedSongs,
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: playlistsAsync.when(
+                loading: () => const Center(child: CircularProgressIndicator()),
+                error: (Object err, _) => Center(child: Text(err.toString())),
+                data: (List<PlaylistSummary> rawSummaries) {
+                  if (rawSummaries.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text(
+                          'No custom playlists yet. Tap "New" to create one.',
+                          style: TextStyle(color: AuroraColors.mutedSlate),
+                        ),
+                      ),
+                    );
+                  }
+                  // Prioritize Last Used -> Pinned -> Remaining
+                  final List<PlaylistSummary> sorted =
+                      List<PlaylistSummary>.from(rawSummaries)..sort((a, b) {
+                        final int aRank = a.playlist.id == lastUsedId
+                            ? 0
+                            : (a.playlist.isPinned ? 1 : 2);
+                        final int bRank = b.playlist.id == lastUsedId
+                            ? 0
+                            : (b.playlist.isPinned ? 1 : 2);
+                        return aRank.compareTo(bRank);
+                      });
+
+                  return ListView.builder(
+                    itemCount: sorted.length,
+                    itemBuilder: (BuildContext context, int index) {
+                      final PlaylistSummary summary = sorted[index];
+                      final int pid = summary.playlist.id;
+                      final bool isJustAdded = _justAddedPlaylistId == pid;
+                      final bool checked = _checkedIds.contains(pid);
+                      final String badge = pid == lastUsedId
+                          ? ' • Last Used'
+                          : (summary.playlist.isPinned ? ' • Pinned' : '');
+
+                      return ListTile(
+                        leading: OnlineTrackArtwork(
+                          artworkUrl: summary.previewArtworkUrls.isNotEmpty
+                              ? summary.previewArtworkUrls.first
+                              : null,
+                          size: 40,
+                          borderRadius: 9,
+                        ),
+                        title: Text(
+                          summary.playlist.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AuroraColors.crispLight,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${summary.trackCount} ${summary.trackCount == 1 ? 'song' : 'songs'}$badge',
+                          style: const TextStyle(
+                            color: AuroraColors.mutedSlate,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            if (isJustAdded)
+                              const Padding(
+                                padding: EdgeInsets.only(right: 6),
+                                child: Icon(
+                                  Icons.check_circle_rounded,
+                                  color: AuroraColors.electricMintCyan,
+                                ),
+                              ),
+                            Checkbox(
+                              value: checked,
+                              activeColor: AuroraColors.electricMintCyan,
+                              checkColor: AuroraColors.midnightInk,
+                              onChanged: (bool? v) {
+                                HapticFeedback.selectionClick();
+                                setState(() {
+                                  if (v == true) {
+                                    _checkedIds.add(pid);
+                                  } else {
+                                    _checkedIds.remove(pid);
+                                  }
+                                });
+                              },
+                            ),
+                          ],
+                        ),
+                        onTap: () => _saveToSinglePlaylist(summary),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+            if (_checkedIds.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    backgroundColor: AuroraColors.electricMintCyan,
+                    foregroundColor: AuroraColors.midnightInk,
+                  ),
+                  icon: const Icon(Icons.playlist_add_check_rounded),
+                  label: Text(
+                    'Add to ${_checkedIds.length} ${_checkedIds.length == 1 ? 'Playlist' : 'Playlists'}',
+                  ),
+                  onPressed: () => _saveCheckedBatch(
+                    playlistsAsync.value ?? const <PlaylistSummary>[],
                   ),
                 ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
     );

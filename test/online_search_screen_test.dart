@@ -866,7 +866,7 @@ void main() {
         await tester.pumpAndSettle();
         final Rect miniRect = tester.getRect(find.byType(MiniPlayerBar));
         final Rect dockRect = tester.getRect(dock);
-        expect(dockRect.height, 64);
+        expect(dockRect.height, 60);
         expect(miniRect.bottom, lessThanOrEqualTo(dockRect.top));
         expect(
           find.descendant(
@@ -903,7 +903,7 @@ void main() {
         );
         await tester.drag(homeScrollable, const Offset(0, 480));
         await tester.pumpAndSettle();
-        expect(tester.getRect(dock).height, 64);
+        expect(tester.getRect(dock).height, 60);
       }
       for (final ThemeSurfaceMode mode in <ThemeSurfaceMode>[
         ThemeSurfaceMode.warmVinyl,
@@ -912,21 +912,24 @@ void main() {
       ]) {
         themeMode.value = mode;
         await tester.pumpAndSettle();
-        final Color expectedSurface = AuroraTheme.themeFor(mode)
+        final Color baseSurface = AuroraTheme.themeFor(mode)
             .colorScheme
-            .surface
-            .withValues(alpha: 0.95);
-        bool hasSurfaceColor(Finder owner) => tester
-            .widgetList<DecoratedBox>(
-              find.descendant(of: owner, matching: find.byType(DecoratedBox)),
-            )
-            .any(
-              (DecoratedBox box) =>
-                  box.decoration is BoxDecoration &&
-                  (box.decoration as BoxDecoration).color == expectedSurface,
-            );
-        expect(hasSurfaceColor(dock), isTrue);
-        expect(hasSurfaceColor(find.byType(MiniPlayerBar)), isTrue);
+            .surface;
+        bool hasSurfaceColor(Finder owner, double alpha) {
+          final Color expected = baseSurface.withValues(alpha: alpha);
+          return tester
+              .widgetList<DecoratedBox>(
+                find.descendant(of: owner, matching: find.byType(DecoratedBox)),
+              )
+              .any(
+                (DecoratedBox box) =>
+                    box.decoration is BoxDecoration &&
+                    (box.decoration as BoxDecoration).color == expected,
+              );
+        }
+
+        expect(hasSurfaceColor(dock, 0.96), isTrue);
+        expect(hasSurfaceColor(find.byType(MiniPlayerBar), 0.95), isTrue);
       }
 
       tester.view.physicalSize = const Size(360, 640);
@@ -1050,7 +1053,7 @@ void main() {
       expect(dock, findsOneWidget);
       final Rect miniRect = tester.getRect(find.byType(MiniPlayerBar));
       final Rect navRect = tester.getRect(dock);
-      expect(navRect.height, 64);
+      expect(navRect.height, 60);
       expect(miniRect.bottom, lessThanOrEqualTo(navRect.top));
 
       // Simulate 300px Android soft keyboard opening on 640px height screen.

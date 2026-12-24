@@ -349,275 +349,260 @@ class _PeekableCinematicLyricsCardState
           widget.onTapExpand ??
           () => openFullScreenCinematicLyrics(context, track: widget.track),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: CustomPaint(
-          foregroundPainter: AuroraSpecularBorderPainter(
-            borderRadius: 20,
-            strokeWidth: 1.0,
-            topAlpha: 0.28,
-            midAlpha: 0.08,
-            bottomAlpha: 0.14,
-            tintColor: widget.accentColor,
-          ),
-          child: Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: <Color>[
-                  widget.accentColor.withValues(alpha: 0.34),
-                  (Color.lerp(
-                            widget.accentColor,
-                            AuroraColors.surfaceLevel1,
-                            0.74,
-                          ) ??
-                          AuroraColors.surfaceLevel1)
-                      .withValues(alpha: 0.88),
-                ],
-              ),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: widget.accentColor.withValues(alpha: 0.20),
-                  blurRadius: 18,
-                  offset: const Offset(0, 8),
-                ),
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: <Color>[
+                Color.lerp(
+                  AuroraColors.surfaceLevel1,
+                  widget.accentColor,
+                  0.24,
+                )!,
+                AuroraColors.surfaceLevel1,
               ],
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    const Text(
-                      'Lyrics',
-                      style: TextStyle(
-                        color: AuroraColors.crispLight,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                    const Spacer(),
-                    if (showCardTranslate) ...<Widget>[
-                      GestureDetector(
-                        onTap: () => _toggleCardTranslation(resolvedResult),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _showTranslation
-                                ? AuroraColors.studioWhite
-                                : Colors.black.withValues(alpha: 0.35),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: _translating
-                              ? const SizedBox(
-                                  width: 12,
-                                  height: 12,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 1.6,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Text(
-                                  '文A',
-                                  style: TextStyle(
-                                    color: _showTranslation
-                                        ? AuroraColors.midnightInk
-                                        : AuroraColors.crispLight,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: AuroraColors.midnightInk.withValues(alpha: 0.45),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Text(
-                            'Expand',
-                            style: TextStyle(
-                              color: AuroraColors.crispLight,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          SizedBox(width: 4),
-                          Icon(
-                            FluteIcons.expand,
-                            size: 12,
-                            color: AuroraColors.crispLight,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                lyricsAsync.when(
-                  loading: () => const Text(
-                    'Loading synced lyrics...',
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.08),
+              width: 0.75,
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  const Text(
+                    'Lyrics',
                     style: TextStyle(
                       color: AuroraColors.crispLight,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  error: (_, _) => const Text(
-                    'Lyrics not available',
-                    style: TextStyle(
-                      color: AuroraColors.mutedSlate,
                       fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
                     ),
                   ),
-                  data: (TrackLyricsResult result) {
-                    if (!result.hasAnyLyrics) {
-                      return const Text(
-                        'Lyrics not available for this track',
-                        style: TextStyle(
-                          color: AuroraColors.mutedSlate,
-                          fontSize: 14,
+                  const Spacer(),
+                  if (showCardTranslate) ...<Widget>[
+                    GestureDetector(
+                      onTap: () => _toggleCardTranslation(resolvedResult),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _showTranslation
+                              ? AuroraColors.studioWhite
+                              : Colors.black.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: _translating
+                            ? const SizedBox(
+                                width: 12,
+                                height: 12,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.6,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : Text(
+                                '文A',
+                                style: TextStyle(
+                                  color: _showTranslation
+                                      ? AuroraColors.midnightInk
+                                      : AuroraColors.crispLight,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AuroraColors.midnightInk.withValues(alpha: 0.45),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        Text(
+                          'Expand',
+                          style: TextStyle(
+                            color: AuroraColors.crispLight,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        SizedBox(width: 4),
+                        Icon(
+                          FluteIcons.expand,
+                          size: 12,
+                          color: AuroraColors.crispLight,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              lyricsAsync.when(
+                loading: () => const Text(
+                  'Loading synced lyrics...',
+                  style: TextStyle(
+                    color: AuroraColors.crispLight,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                error: (_, _) => const Text(
+                  'Lyrics not available',
+                  style: TextStyle(
+                    color: AuroraColors.mutedSlate,
+                    fontSize: 14,
+                  ),
+                ),
+                data: (TrackLyricsResult result) {
+                  if (!result.hasAnyLyrics) {
+                    return const Text(
+                      'Lyrics not available for this track',
+                      style: TextStyle(
+                        color: AuroraColors.mutedSlate,
+                        fontSize: 14,
+                      ),
+                    );
+                  }
+                  if (!result.hasSynced) {
+                    final List<String> lines = result.plainLyrics!
+                        .split('\n')
+                        .where((String l) => l.trim().isNotEmpty)
+                        .take(2)
+                        .toList(growable: false);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        if (result.wasSyncedDowngraded) ...<Widget>[
+                          const _UnsyncedLyricsPill(),
+                          const SizedBox(height: 8),
+                        ],
+                        Text(
+                          lines.join('\n'),
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AuroraColors.crispLight,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            height: 1.55,
+                            fontFamilyFallback: _lyricFontFallback,
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return Consumer(
+                    builder: (BuildContext context, WidgetRef ref, _) {
+                      final Duration pos = ref.watch(
+                        playbackControllerProvider.select((s) => s.position),
+                      );
+                      final String syncKey = lyricsSongSyncKey(
+                        title: widget.track.title,
+                        artist: widget.track.artist,
+                      );
+                      final int offsetMs = ref.watch(
+                        lyricsSyncOffsetProvider.select(
+                          (Map<String, int> map) => map[syncKey] ?? 0,
                         ),
                       );
-                    }
-                    if (!result.hasSynced) {
-                      final List<String> lines = result.plainLyrics!
-                          .split('\n')
-                          .where((String l) => l.trim().isNotEmpty)
-                          .take(2)
-                          .toList(growable: false);
+                      final int adjustedMs = (pos.inMilliseconds + offsetMs)
+                          .clamp(0, 0x7fffffff);
+                      final int idx = result.activeLineIndexAt(
+                        Duration(milliseconds: adjustedMs),
+                      );
+                      final int safeIdx = idx >= 0 ? idx : 0;
+                      final String currentLine =
+                          result.syncedLines[safeIdx].text;
+                      final String? translatedLine =
+                          (_showTranslation &&
+                              _translatedSynced != null &&
+                              safeIdx < _translatedSynced!.length)
+                          ? _translatedSynced![safeIdx]
+                          : null;
+                      final String? nextLine =
+                          (safeIdx + 1) < result.syncedLines.length
+                          ? result.syncedLines[safeIdx + 1].text
+                          : null;
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          if (result.wasSyncedDowngraded) ...<Widget>[
-                            const _UnsyncedLyricsPill(),
-                            const SizedBox(height: 8),
-                          ],
                           Text(
-                            lines.join('\n'),
-                            maxLines: 3,
+                            currentLine,
+                            maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: AuroraColors.crispLight,
-                              fontSize: 16,
+                            style: TextStyle(
+                              color: idx >= 0
+                                  ? Colors.white
+                                  : AuroraColors.crispLight.withValues(
+                                      alpha: 0.66,
+                                    ),
+                              fontSize: 18,
                               fontWeight: FontWeight.w700,
                               height: 1.55,
                               fontFamilyFallback: _lyricFontFallback,
                             ),
                           ),
-                        ],
-                      );
-                    }
-                    return Consumer(
-                      builder: (BuildContext context, WidgetRef ref, _) {
-                        final Duration pos = ref.watch(
-                          playbackControllerProvider.select((s) => s.position),
-                        );
-                        final String syncKey = lyricsSongSyncKey(
-                          title: widget.track.title,
-                          artist: widget.track.artist,
-                        );
-                        final int offsetMs = ref.watch(
-                          lyricsSyncOffsetProvider.select(
-                            (Map<String, int> map) => map[syncKey] ?? 0,
-                          ),
-                        );
-                        final int adjustedMs = (pos.inMilliseconds + offsetMs)
-                            .clamp(0, 0x7fffffff);
-                        final int idx = result.activeLineIndexAt(
-                          Duration(milliseconds: adjustedMs),
-                        );
-                        final int safeIdx = idx >= 0 ? idx : 0;
-                        final String currentLine =
-                            result.syncedLines[safeIdx].text;
-                        final String? translatedLine =
-                            (_showTranslation &&
-                                _translatedSynced != null &&
-                                safeIdx < _translatedSynced!.length)
-                            ? _translatedSynced![safeIdx]
-                            : null;
-                        final String? nextLine =
-                            (safeIdx + 1) < result.syncedLines.length
-                            ? result.syncedLines[safeIdx + 1].text
-                            : null;
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
+                          if (translatedLine != null &&
+                              translatedLine.trim() !=
+                                  currentLine.trim()) ...<Widget>[
+                            const SizedBox(height: 3),
                             Text(
-                              currentLine,
+                              translatedLine,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                color: idx >= 0
-                                    ? Colors.white
-                                    : AuroraColors.crispLight.withValues(
-                                        alpha: 0.66,
-                                      ),
-                                fontSize: 18,
-                                fontWeight: FontWeight.w700,
+                                color: Colors.white.withValues(alpha: 0.72),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
                                 height: 1.55,
                                 fontFamilyFallback: _lyricFontFallback,
                               ),
                             ),
-                            if (translatedLine != null &&
-                                translatedLine.trim() !=
-                                    currentLine.trim()) ...<Widget>[
-                              const SizedBox(height: 3),
-                              Text(
-                                translatedLine,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.72),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w500,
-                                  height: 1.55,
-                                  fontFamilyFallback: _lyricFontFallback,
-                                ),
-                              ),
-                            ],
-                            if (nextLine != null &&
-                                translatedLine == null) ...<Widget>[
-                              const SizedBox(height: 4),
-                              Text(
-                                nextLine,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: AuroraColors.crispLight.withValues(
-                                    alpha: 0.52,
-                                  ),
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  height: 1.55,
-                                  fontFamilyFallback: _lyricFontFallback,
-                                ),
-                              ),
-                            ],
                           ],
-                        );
-                      },
-                    );
-                  },
-                ),
-              ],
-            ),
+                          if (nextLine != null &&
+                              translatedLine == null) ...<Widget>[
+                            const SizedBox(height: 4),
+                            Text(
+                              nextLine,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: AuroraColors.crispLight.withValues(
+                                  alpha: 0.52,
+                                ),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                height: 1.55,
+                                fontFamilyFallback: _lyricFontFallback,
+                              ),
+                            ),
+                          ],
+                        ],
+                      );
+                    },
+                  );
+                },
+              ),
+            ],
           ),
         ),
       ),
@@ -995,17 +980,17 @@ class _FullScreenCinematicLyricsViewState
             ),
           Positioned.fill(
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 520),
+              duration: const Duration(milliseconds: 350),
               decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(0, -0.25),
-                  radius: 1.45,
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
                   colors: <Color>[
-                    accent.withValues(alpha: 0.42),
-                    accent.withValues(alpha: 0.14),
-                    const Color(0xFF06080E).withValues(alpha: 0.94),
+                    Color.lerp(AuroraColors.studioCanvas, accent, 0.36)!,
+                    Color.lerp(AuroraColors.studioCanvas, accent, 0.16)!,
+                    AuroraColors.studioCanvas.withValues(alpha: 0.96),
                   ],
-                  stops: const <double>[0.0, 0.52, 1.0],
+                  stops: const <double>[0.0, 0.50, 1.0],
                 ),
               ),
             ),
@@ -1574,13 +1559,19 @@ class _FullScreenCinematicLyricsViewState
                         final int index = showIntroDots ? rawIdx - 1 : rawIdx;
                         final SyncedLyricLine line = lyrics.syncedLines[index];
                         final bool isActive = index == activeIndex;
-                        final bool isPast =
-                            activeIndex >= 0 && index < activeIndex;
+                        final int distance = activeIndex >= 0
+                            ? (index - activeIndex).abs()
+                            : 99;
                         final Color textColor = isActive
                             ? Colors.white
-                            : (isPast
-                                  ? Colors.white.withValues(alpha: 0.22)
-                                  : Colors.white.withValues(alpha: 0.48));
+                            : (distance == 1
+                                  ? Colors.white.withValues(alpha: 0.52)
+                                  : Colors.white.withValues(alpha: 0.26));
+                        final FontWeight weight = isActive
+                            ? FontWeight.w800
+                            : (distance == 1
+                                  ? FontWeight.w700
+                                  : FontWeight.w600);
                         final String? translatedLine =
                             (_isTranslated &&
                                 _translatedLines != null &&
@@ -1629,9 +1620,9 @@ class _FullScreenCinematicLyricsViewState
                                       style: TextStyle(
                                         color: textColor,
                                         fontSize: isActive
-                                            ? (_isTranslated ? 25 : 27)
-                                            : (_isTranslated ? 20 : 22),
-                                        fontWeight: FontWeight.w700,
+                                            ? (_isTranslated ? 25 : 26)
+                                            : (_isTranslated ? 20 : 21),
+                                        fontWeight: weight,
                                         height: 1.55,
                                         letterSpacing: -0.35,
                                         fontFamilyFallback: _lyricFontFallback,

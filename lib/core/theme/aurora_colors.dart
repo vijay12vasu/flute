@@ -1,16 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Liquid Glass × Living Artwork color tokens combining Apple Music 7.0
-/// translucent depth, Spotify vibrancy, and Material 3 Expressive accents.
+/// Refined dark tonal color tokens aligned with Flute's monochrome brand mark.
 abstract final class AuroraColors {
-  /// Deep midnight-obsidian studio canvas (`#07080F`).
-  static const Color studioCanvas = Color(0xFF07080F);
+  /// Base deep obsidian canvas (`#0C0C0E`).
+  static const Color studioCanvas = Color(0xFF0C0C0E);
 
-  /// Alias for [studioCanvas] (`#07080F`).
+  /// Alias for [studioCanvas] (`#0C0C0E`).
   static const Color obsidianCanvas = studioCanvas;
 
-  /// Alias for [studioCanvas] (`#07080F`).
-  static const Color midnightInk = Color(0xFF080B12);
+  /// Alias for [studioCanvas] (`#0C0C0E`).
+  static const Color midnightInk = studioCanvas;
 
   /// Pure Pitch-Black AMOLED canvas option (`#000000`).
   static const Color pitchBlack = Color(0xFF000000);
@@ -25,63 +24,56 @@ abstract final class AuroraColors {
   static const Color slateMuted = Color(0xFF95A2B8);
   static const Color slateAccent = Color(0xFFDCE6F7);
 
-  /// Level 1 translucent obsidian glass surface (`#141724`).
-  static const Color surfaceLevel1 = Color(0xFF141724);
+  /// Level 1 tonal card surface (`#161619`).
+  static const Color surfaceLevel1 = Color(0xFF161619);
 
-  /// Level 2 elevated glass surface (`#1E2235`).
-  static const Color surfaceLevel2 = Color(0xFF1E2235);
+  /// Level 2 elevated surface (`#202024`).
+  static const Color surfaceLevel2 = Color(0xFF202024);
 
-  /// Raised surface used for cards, menus, and focused controls.
-  static const Color surfaceElevated = Color(0xFF202638);
+  /// Raised surface used for cards, pills, and menus (`#202024`).
+  static const Color surfaceElevated = Color(0xFF202024);
 
-  /// Pressed / hover luminous state (`#282D44`).
-  static const Color surfacePressed = Color(0xFF282D44);
+  /// Pressed / active secondary surface (`#2A2A30`).
+  static const Color surfacePressed = Color(0xFF2A2A30);
 
-  /// Alias for Level 1 glass surface (`#141724`).
+  /// Alias for Level 1 surface (`#161619`).
   static const Color luxuryGlass = surfaceLevel1;
 
-  /// Alias for Level 1 glass surface (`#141724`).
-  static const Color frostedGlass = Color(0xFF131926);
+  /// Floating navigation dock surface (`#141418`).
+  static const Color frostedGlass = Color(0xFF141418);
 
-  /// Alias for Level 2 elevated glass surface (`#1E2235`).
+  /// Alias for Level 2 elevated surface (`#202024`).
   static const Color frostedGlassElevated = surfaceLevel2;
 
   /// Pure white primary text and primary CTA fill (`#FFFFFF`).
   static const Color studioWhite = Color(0xFFFFFFFF);
 
-  /// Alias for [studioWhite].
-  static const Color crispLight = Color(0xFFF4F7FB);
+  /// Crisp white foreground alias (`#FFFFFF`).
+  static const Color crispLight = studioWhite;
 
-  /// Signature Electric Coral-Rose idle accent (`#FF3B6B`).
-  static const Color electricCoralRose = Color(0xFFFF3B6B);
+  /// Tonal accents retained for theme compatibility; favor monochrome/tonal UI.
+  static const Color electricCoralRose = Color(0xFFE2E2E8);
+  static const Color studioIndigo = Color(0xFF2E2E35);
+  static const Color electricMintCyan = Color(0xFFFFFFFF);
+  static const Color auroraViolet = Color(0xFFA1A1AA);
 
-  /// Signature Studio Rose-Indigo idle accent (`#6C5CE7`).
-  static const Color studioIndigo = Color(0xFF6C5CE7);
-
-  /// Refined emerald status indicator (`#1ED760`) for checkmarks, active dots,
-  /// and live equalizer bars.
+  /// Emerald checkmark badge (`#1ED760`), reserved strictly for saved ticks.
   static const Color statusEmerald = Color(0xFF1ED760);
 
-  /// Alias for [statusEmerald] (`#1ED760`).
-  static const Color electricMintCyan = Color(0xFF2CF6B3);
+  /// Secondary typography color (`#A1A1AA`).
+  static const Color coolGrey = Color(0xFFA1A1AA);
 
-  /// Signature Studio Indigo accent (`#6C5CE7`).
-  static const Color auroraViolet = Color(0xFF7C5CFF);
-
-  /// Cool silver-grey secondary text (`#B0B4C2`).
-  static const Color coolGrey = Color(0xFFB0B4C2);
-
-  /// Alias for [coolGrey].
+  /// Alias for [coolGrey] (`#A1A1AA`).
   static const Color mutedSlate = coolGrey;
 
-  /// Tertiary muted metadata text (`#7A7F94`).
-  static const Color tertiaryGrey = Color(0xFF7A7F94);
+  /// Muted tertiary metadata color (`#6E6E77`).
+  static const Color tertiaryGrey = Color(0xFF6E6E77);
 
-  /// Structural hairline divider (`Colors.white.withValues(alpha: 0.08)`).
-  static const Color hairlineDivider = Color(0x14FFFFFF);
+  /// Whisper-thin structural hairline (`Colors.white.withValues(alpha: 0.07)`).
+  static const Color hairlineDivider = Color(0x12FFFFFF);
 
-  /// Top-lit Liquid Glass specular sheen (`Colors.white.withValues(alpha: 0.18)`).
-  static const Color topSpecularHighlight = Color(0x2EFFFFFF);
+  /// Subtle floating bar hairline (`Colors.white.withValues(alpha: 0.08)`).
+  static const Color topSpecularHighlight = Color(0x14FFFFFF);
 
   /// Alias for [hairlineDivider].
   static const Color glassBorder = hairlineDivider;
@@ -92,28 +84,25 @@ abstract final class AuroraColors {
   /// Destructive / error semantic accent.
   static const Color errorCoral = Color(0xFFFF453A);
 
-  /// Rich idle studio indigo-crimson-violet mesh (`#1A1033` -> `#0E162B` -> `#07080F`).
+  /// Subtle top ambient studio gradient (`#18181D` -> `#0C0C0E`).
   static const LinearGradient ambientBackgroundGradient = LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: <Color>[Color(0xFF1A1033), Color(0xFF0E162B), studioCanvas],
-    stops: <double>[0.0, 0.36, 0.85],
+    colors: <Color>[Color(0xFF18181D), studioCanvas],
+    stops: <double>[0.0, 0.42],
   );
 
-  /// Sculpted luminous cool-pearl gradient for primary CTA pills.
+  /// Solid crisp white primary CTA fill.
   static const LinearGradient auroraAccentGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: <Color>[studioWhite, Color(0xFFEAEAF2)],
+    colors: <Color>[studioWhite, studioWhite],
   );
 
-  /// Subtle top-lit surface sheen for elevated Liquid Glass panels.
-  static LinearGradient get glassPanelGradient => LinearGradient(
+  /// Matte elevated panel gradient.
+  static LinearGradient get glassPanelGradient => const LinearGradient(
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
-    colors: <Color>[
-      surfaceLevel2.withValues(alpha: 0.82),
-      surfaceLevel1.withValues(alpha: 0.74),
-    ],
+    colors: <Color>[surfaceLevel2, surfaceLevel1],
   );
 }

@@ -35,16 +35,15 @@ class OnboardingScreen extends ConsumerWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: <Widget>[
-                        const Center(
-                          child: FluteLogoMark(size: 88, glowStrength: 0.65),
-                        ),
+                        const Center(child: FluteLogoMark(size: 84)),
                         const SizedBox(height: 18),
                         Text(
                           AppConfig.appName,
                           textAlign: TextAlign.center,
                           style: textTheme.headlineLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -1.2,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.8,
                           ),
                         ),
                         const SizedBox(height: 8),
@@ -52,14 +51,35 @@ class OnboardingScreen extends ConsumerWidget {
                           AppConfig.appTagline,
                           textAlign: TextAlign.center,
                           style: textTheme.bodyLarge?.copyWith(
-                            color: AuroraColors.mutedSlate,
+                            color: AuroraColors.coolGrey,
                           ),
                         ),
-                        const SizedBox(height: 30),
+                        const SizedBox(height: 32),
                         AuroraAccentButton(
+                          label: isConnecting
+                              ? 'Connecting…'
+                              : 'Continue with Google',
+                          icon: Icons.cloud_outlined,
+                          isLoading: isConnecting,
+                          onPressed: isConnecting
+                              ? null
+                              : () => ref
+                                    .read(authSessionProvider.notifier)
+                                    .connectGoogleDrive(),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Private Google Drive Vault — sync favorites, playlists, and saved tracks across devices.',
+                          textAlign: TextAlign.center,
+                          style: textTheme.bodySmall?.copyWith(
+                            color: AuroraColors.coolGrey,
+                            height: 1.35,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        AuroraGlassButton(
                           label: 'Continue as Guest',
                           icon: Icons.headphones_rounded,
-                          isLoading: false,
                           onPressed: isConnecting
                               ? null
                               : () => ref
@@ -68,72 +88,11 @@ class OnboardingScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'Instant access on this device — stream online songs, build unlimited playlists, and play local audio. No account needed.',
+                          'Stream online songs, save playlists on this device, and play local audio without an account.',
                           textAlign: TextAlign.center,
-                          style: textTheme.bodySmall?.copyWith(height: 1.4),
-                        ),
-                        const SizedBox(height: 22),
-                        AuroraGlassCard(
-                          borderRadius: 20,
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: <Widget>[
-                              Row(
-                                children: <Widget>[
-                                  const Icon(
-                                    Icons.account_circle_rounded,
-                                    color: AuroraColors.crispLight,
-                                    size: 24,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  const Expanded(
-                                    child: Text(
-                                      'Sign in with Google',
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 16,
-                                      ),
-                                    ),
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 9,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: AuroraColors.studioIndigo
-                                          .withValues(alpha: 0.28),
-                                      borderRadius: BorderRadius.circular(99),
-                                    ),
-                                    child: const Text(
-                                      'Personal Cloud',
-                                      style: TextStyle(fontSize: 10),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Private Google Drive Vault & Cloud Sync (Authorized personal Gmail only)',
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: AuroraColors.mutedSlate,
-                                  height: 1.35,
-                                ),
-                              ),
-                              const SizedBox(height: 14),
-                              AuroraGlassButton(
-                                label: isConnecting
-                                    ? 'Connecting…'
-                                    : 'Continue with Google',
-                                icon: Icons.cloud_outlined,
-                                onPressed: isConnecting
-                                    ? null
-                                    : () => ref
-                                          .read(authSessionProvider.notifier)
-                                          .connectGoogleDrive(),
-                              ),
-                            ],
+                          style: textTheme.bodySmall?.copyWith(
+                            color: AuroraColors.tertiaryGrey,
+                            height: 1.35,
                           ),
                         ),
                         if (errorMessage != null) ...<Widget>[

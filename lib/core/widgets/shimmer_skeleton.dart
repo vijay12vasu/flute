@@ -46,9 +46,9 @@ class _ShimmerBoxState extends State<ShimmerBox>
             begin: Alignment(shift, 0),
             end: Alignment(shift + 1.2, 0),
             colors: const <Color>[
-              Color(0xFF141724),
-              Color(0xFF343B4F),
-              Color(0xFF141724),
+              Color(0xFF161619),
+              Color(0xFF28282E),
+              Color(0xFF161619),
             ],
             stops: const <double>[0.0, 0.5, 1.0],
           ).createShader(bounds);
@@ -59,7 +59,7 @@ class _ShimmerBoxState extends State<ShimmerBox>
         width: widget.width,
         height: widget.height,
         decoration: BoxDecoration(
-          color: AuroraColors.frostedGlassElevated,
+          color: AuroraColors.surfaceLevel1,
           borderRadius: BorderRadius.circular(widget.borderRadius),
         ),
       ),

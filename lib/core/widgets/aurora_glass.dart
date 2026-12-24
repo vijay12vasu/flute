@@ -12,64 +12,9 @@ import 'tactile_widgets.dart';
 
 export 'tactile_widgets.dart';
 
-/// Paints a crisp Liquid Glass specular gradient rim (`topLeft` light catch ->
-/// `center` subtle sheen -> `bottomRight` reflection).
-class AuroraSpecularBorderPainter extends CustomPainter {
-  /// Creates an [AuroraSpecularBorderPainter].
-  const AuroraSpecularBorderPainter({
-    required this.borderRadius,
-    this.strokeWidth = 1.0,
-    this.topAlpha = 0.28,
-    this.midAlpha = 0.08,
-    this.bottomAlpha = 0.16,
-    this.tintColor,
-  });
-
-  final double borderRadius;
-  final double strokeWidth;
-  final double topAlpha;
-  final double midAlpha;
-  final double bottomAlpha;
-  final Color? tintColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final Rect rect = Offset.zero & size;
-    final RRect rrect = RRect.fromRectAndRadius(
-      rect.deflate(strokeWidth * 0.5),
-      Radius.circular(borderRadius),
-    );
-    final Color base = tintColor ?? Colors.white;
-    final Paint paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = strokeWidth
-      ..shader = LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: <Color>[
-          base.withValues(alpha: topAlpha),
-          Colors.white.withValues(alpha: midAlpha),
-          base.withValues(alpha: bottomAlpha),
-        ],
-        stops: const <double>[0.0, 0.48, 1.0],
-      ).createShader(rect);
-    canvas.drawRRect(rrect, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant AuroraSpecularBorderPainter oldDelegate) =>
-      oldDelegate.borderRadius != borderRadius ||
-      oldDelegate.strokeWidth != strokeWidth ||
-      oldDelegate.topAlpha != topAlpha ||
-      oldDelegate.midAlpha != midAlpha ||
-      oldDelegate.bottomAlpha != bottomAlpha ||
-      oldDelegate.tintColor != tintColor;
-}
-
-/// Living Cinematic Backdrop combining deep midnight-obsidian `#07080F` with
-/// a full-bleed blurred album-art canvas (`sigma: 65`, blended smoothly into
-/// `#07080F`) or a lush studio indigo-crimson-violet mesh when idle, while
-/// preserving Pure Pitch-Black AMOLED (`#000000`) when toggled in Settings.
+/// Living Atmospheric Backdrop combining obsidian `#0C0C0E` with a top 40%
+/// ambient studio gradient when idle or a crossfaded album-art color wash
+/// when playing, while preserving Pure Pitch-Black AMOLED (`#000000`).
 class FlutePageBackdrop extends StatelessWidget {
   /// Creates an [FlutePageBackdrop].
   const FlutePageBackdrop({
@@ -148,86 +93,76 @@ class _AtmosphericGradientStack extends StatelessWidget {
   Widget build(BuildContext context) {
     final String? cleanArt = artworkUrl?.trim();
     final bool hasArt = cleanArt != null && cleanArt.isNotEmpty;
+    final bool hasActiveWash = hasArt || artworkWash != null;
     final ThemeData theme = Theme.of(context);
     final Color canvas = theme.scaffoldBackgroundColor;
-    final Color primary = theme.colorScheme.primary;
-    final Color secondary = theme.colorScheme.secondary;
-    final Color primaryGlow = artworkWash ?? AuroraColors.studioIndigo;
-    final Color secondaryGlow = artworkWash ?? AuroraColors.electricCoralRose;
+    final Color topTint = artworkWash ?? const Color(0xFF18181D);
+    final double washHeight = MediaQuery.sizeOf(context).height * 0.42;
 
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
         ColoredBox(color: canvas),
-        // Lush studio indigo-crimson-violet aurora mesh (or active artwork wash)
-        Positioned.fill(
+        // Subtle idle studio gradient or smooth 350ms active artwork wash
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: washHeight,
           child: IgnorePointer(
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 600),
+              duration: const Duration(milliseconds: 350),
               curve: Curves.easeOutCubic,
               decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: const Alignment(-0.45, -0.75),
-                  radius: 1.35,
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
                   colors: <Color>[
-                    (hasArt ? primaryGlow : primary).withValues(
-                      alpha: hasArt ? 0.34 : 0.34,
-                    ),
-                    (hasArt ? secondaryGlow : secondary).withValues(
-                      alpha: hasArt ? 0.16 : 0.20,
-                    ),
-                    canvas.withValues(alpha: 0.0),
+                    hasActiveWash
+                        ? Color.lerp(canvas, topTint, 0.30)!
+                        : (canvas == AuroraColors.studioCanvas
+                              ? const Color(0xFF18181D)
+                              : Color.lerp(
+                                  canvas,
+                                  theme.colorScheme.surface,
+                                  0.45,
+                                )!),
+                    hasActiveWash
+                        ? Color.lerp(canvas, topTint, 0.11)!
+                        : Color.lerp(canvas, const Color(0xFF18181D), 0.25)!,
+                    canvas,
                   ],
-                  stops: const <double>[0.0, 0.42, 0.88],
+                  stops: const <double>[0.0, 0.46, 1.0],
                 ),
               ),
             ),
           ),
         ),
-        if (!hasArt && artworkWash == null)
-          Positioned(
-            top: -40,
-            right: -60,
-            width: 300,
-            height: 280,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    colors: <Color>[
-                      AuroraColors.electricCoralRose.withValues(alpha: 0.16),
-                      canvas.withValues(alpha: 0.0),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        // Real heavily blurred album artwork when playing
+        // Soft blurred album art along the top 40% when a track is active
         if (hasArt)
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: 460,
+            height: washHeight,
             child: IgnorePointer(
               child: Opacity(
-                opacity: 0.34,
+                opacity: 0.22,
                 child: ShaderMask(
                   shaderCallback: (Rect bounds) => const LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: <Color>[
                       Colors.white,
-                      Color(0xBBFFFFFF),
+                      Color(0x99FFFFFF),
                       Colors.transparent,
                     ],
-                    stops: <double>[0.0, 0.42, 1.0],
+                    stops: <double>[0.0, 0.44, 1.0],
                   ).createShader(bounds),
                   blendMode: BlendMode.dstIn,
                   child: RepaintBoundary(
                     child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 600),
+                      duration: const Duration(milliseconds: 350),
                       switchInCurve: Curves.easeOutCubic,
                       switchOutCurve: Curves.easeOutCubic,
                       child: ImageFiltered(
@@ -253,6 +188,40 @@ class _AtmosphericGradientStack extends StatelessWidget {
   }
 }
 
+/// Smooth top safe-area fade dissolving scrolling lists underneath the
+/// Android status bar without clipping.
+class StatusBarScrollScrim extends StatelessWidget {
+  /// Creates a [StatusBarScrollScrim].
+  const StatusBarScrollScrim({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final double topInset = MediaQuery.paddingOf(context).top;
+    if (topInset <= 0) {
+      return const SizedBox.shrink();
+    }
+    final Color canvas = Theme.of(context).scaffoldBackgroundColor;
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      height: topInset + 16,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[canvas, canvas.withValues(alpha: 0.0)],
+              stops: const <double>[0.45, 1.0],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Primary Flute backdrop wrapper delegating to [FlutePageBackdrop].
 class AuroraScaffoldBackground extends StatelessWidget {
   /// Creates an [AuroraScaffoldBackground].
@@ -266,15 +235,15 @@ class AuroraScaffoldBackground extends StatelessWidget {
   }
 }
 
-/// Elevated translucent active-theme surface with sheen, a fine rim, and shadow.
-/// Keeps `useBackdropBlur = false` inside scrolling rows for smooth 120fps.
+/// Elevated tonal surface card with hairline edge.
+/// Keeps `useBackdropBlur = false` inside scrolling rows for smooth 120Hz.
 class AuroraGlassCard extends StatelessWidget {
   /// Creates an [AuroraGlassCard].
   const AuroraGlassCard({
     super.key,
     required this.child,
     this.padding = const EdgeInsets.all(16),
-    this.borderRadius = 18,
+    this.borderRadius = 14,
     this.useBackdropBlur = false,
     this.highlighted = false,
     this.showBorder = true,
@@ -294,57 +263,35 @@ class AuroraGlassCard extends StatelessWidget {
     final BorderRadius radius = BorderRadius.circular(borderRadius);
     final Color themeSurface = Theme.of(context).colorScheme.surface;
     final Color baseFill = highlighted
-        ? Color.lerp(
-            themeSurface,
-            Theme.of(context).colorScheme.primary,
-            0.12,
-          )!.withValues(alpha: 0.82)
-        : themeSurface.withValues(alpha: 0.74);
+        ? (themeSurface == AuroraColors.surfaceLevel1
+              ? AuroraColors.surfaceLevel2
+              : Color.lerp(themeSurface, Colors.white, 0.06)!)
+        : themeSurface;
 
     Widget inner = DecoratedBox(
       decoration: BoxDecoration(
         color: baseFill,
         borderRadius: radius,
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: <Color>[
-            Colors.white.withValues(alpha: highlighted ? 0.08 : 0.055),
-            Colors.transparent,
-          ],
-        ),
+        border: showBorder
+            ? Border.all(
+                color: Colors.white.withValues(
+                  alpha: highlighted ? 0.12 : 0.07,
+                ),
+                width: 0.75,
+              )
+            : null,
       ),
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
           borderRadius: radius,
-          highlightColor: Color.lerp(
-            themeSurface,
-            Theme.of(context).colorScheme.primary,
-            0.24,
-          )!.withValues(alpha: 0.6),
+          highlightColor: AuroraColors.surfacePressed.withValues(alpha: 0.65),
           splashColor: Colors.white.withValues(alpha: 0.07),
           onTap: onTap,
-          child: Material(
-            type: MaterialType.transparency,
-            child: Padding(padding: padding, child: child),
-          ),
+          child: Padding(padding: padding, child: child),
         ),
       ),
     );
-
-    if (showBorder) {
-      inner = CustomPaint(
-        foregroundPainter: AuroraSpecularBorderPainter(
-          borderRadius: borderRadius,
-          strokeWidth: 1.0,
-          topAlpha: highlighted ? 0.24 : 0.16,
-          midAlpha: 0.05,
-          bottomAlpha: highlighted ? 0.12 : 0.04,
-        ),
-        child: inner,
-      );
-    }
 
     if (useBackdropBlur) {
       inner = ClipRRect(
@@ -357,24 +304,12 @@ class AuroraGlassCard extends StatelessWidget {
     }
 
     return RepaintBoundary(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: radius,
-          boxShadow: <BoxShadow>[
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.28),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: ClipRRect(borderRadius: radius, child: inner),
-      ),
+      child: ClipRRect(borderRadius: radius, child: inner),
     );
   }
 }
 
-/// Sculpted luminous primary CTA pill with active-theme foreground and shadow.
+/// Primary CTA pill (`#FFFFFF` fill with bold `#0C0C0E` text/icon).
 class AuroraAccentButton extends StatelessWidget {
   /// Creates an [AuroraAccentButton].
   const AuroraAccentButton({
@@ -398,9 +333,8 @@ class AuroraAccentButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool enabled = onPressed != null && !isLoading;
     final Color fg = enabled
-        ? Theme.of(context).colorScheme.onPrimary
+        ? AuroraColors.studioCanvas
         : AuroraColors.tertiaryGrey;
-    final Color glow = accentColor ?? Colors.white;
 
     final Widget content = Row(
       mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
@@ -413,7 +347,7 @@ class AuroraAccentButton extends StatelessWidget {
             child: CircularProgressIndicator(strokeWidth: 2.2, color: fg),
           )
         else if (icon != null)
-          Icon(icon, size: 21, color: fg),
+          Icon(icon, size: 20, color: fg),
         if (isLoading || icon != null) const SizedBox(width: 8),
         Flexible(
           child: Text(
@@ -421,7 +355,7 @@ class AuroraAccentButton extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               color: fg,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
               fontSize: 15,
               letterSpacing: -0.1,
             ),
@@ -431,40 +365,16 @@ class AuroraAccentButton extends StatelessWidget {
     );
 
     return AuroraSpringPressable(
-      pressedScale: 0.96,
+      pressedScale: 0.97,
       enabled: enabled,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 50),
+        constraints: const BoxConstraints(minHeight: 48),
         child: DecoratedBox(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(999),
-            gradient: enabled
-                ? (accentColor != null
-                      ? LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: <Color>[
-                            Color.lerp(accentColor, Colors.white, 0.72)!,
-                            Color.lerp(accentColor, Colors.white, 0.55)!,
-                          ],
-                        )
-                      : AuroraColors.auroraAccentGradient)
-                : null,
-            color: enabled ? null : Theme.of(context).colorScheme.surface,
-            boxShadow: enabled
-                ? <BoxShadow>[
-                    BoxShadow(
-                      color: glow.withValues(alpha: 0.24),
-                      blurRadius: 10,
-                      offset: const Offset(0, 6),
-                    ),
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : null,
+            color: enabled
+                ? AuroraColors.studioWhite
+                : AuroraColors.surfaceLevel2,
           ),
           child: Material(
             type: MaterialType.transparency,
@@ -478,8 +388,8 @@ class AuroraAccentButton extends StatelessWidget {
                   : null,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 22,
-                  vertical: 13.5,
+                  horizontal: 20,
+                  vertical: 12.5,
                 ),
                 child: content,
               ),
@@ -491,7 +401,7 @@ class AuroraAccentButton extends StatelessWidget {
   }
 }
 
-/// Sleek frosted glass pill used for status badges and quick inline CTAs.
+/// Compact tonal status badge or inline secondary action pill.
 class AuroraGlassPill extends StatelessWidget {
   /// Creates an [AuroraGlassPill].
   const AuroraGlassPill({
@@ -517,12 +427,9 @@ class AuroraGlassPill extends StatelessWidget {
       enabled: onTap != null,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.10),
+          color: AuroraColors.surfaceLevel2,
           borderRadius: radius,
-          border: Border.all(
-            color: Colors.white.withValues(alpha: 0.18),
-            width: 0.8,
-          ),
+          border: Border.all(color: AuroraColors.hairlineDivider, width: 0.75),
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -535,15 +442,12 @@ class AuroraGlassPill extends StatelessWidget {
                     onTap!();
                   },
             child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 13,
-                vertical: 7.5,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
                   if (icon != null) ...<Widget>[
-                    Icon(icon, size: 15, color: fg),
+                    Icon(icon, size: 14, color: fg),
                     const SizedBox(width: 6),
                   ],
                   Flexible(
@@ -567,7 +471,7 @@ class AuroraGlassPill extends StatelessWidget {
   }
 }
 
-/// Crisp Aurora Glass overlay surface for floating docks, pills, and sheets.
+/// Layered matte overlay surface for floating docks, mini-player, and sheets.
 class AuroraLiquidGlassOverlay extends StatelessWidget {
   /// Creates an [AuroraLiquidGlassOverlay].
   const AuroraLiquidGlassOverlay({
@@ -577,7 +481,7 @@ class AuroraLiquidGlassOverlay extends StatelessWidget {
     this.tintColor,
     this.sigma = 0,
     this.padding = EdgeInsets.zero,
-    this.fillAlpha = 0.95,
+    this.fillAlpha = 0.96,
   });
 
   final Widget child;
@@ -591,31 +495,18 @@ class AuroraLiquidGlassOverlay extends StatelessWidget {
   Widget build(BuildContext context) {
     final BorderRadius radius = BorderRadius.circular(borderRadius);
     final Color base = tintColor ?? Theme.of(context).colorScheme.surface;
-    final Widget surface = CustomPaint(
-      foregroundPainter: AuroraSpecularBorderPainter(
-        borderRadius: borderRadius,
-        strokeWidth: 0.8,
-        topAlpha: 0.12,
-        midAlpha: 0.04,
-        bottomAlpha: 0.08,
+    final Widget surface = DecoratedBox(
+      decoration: BoxDecoration(
+        color: base.withValues(alpha: fillAlpha),
+        borderRadius: radius,
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.08),
+          width: 0.75,
+        ),
       ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: base.withValues(alpha: fillAlpha),
-          borderRadius: radius,
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: <Color>[
-              Colors.white.withValues(alpha: 0.07),
-              Colors.transparent,
-            ],
-          ),
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: Padding(padding: padding, child: child),
-        ),
+      child: Material(
+        type: MaterialType.transparency,
+        child: Padding(padding: padding, child: child),
       ),
     );
     return RepaintBoundary(
@@ -624,7 +515,7 @@ class AuroraLiquidGlassOverlay extends StatelessWidget {
           borderRadius: radius,
           boxShadow: <BoxShadow>[
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.42),
+              color: Colors.black.withValues(alpha: 0.36),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),

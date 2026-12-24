@@ -146,14 +146,14 @@ class AuroraTrackSwipeRow extends StatelessWidget {
       },
       background: _SwipeRevealBanner(
         alignment: Alignment.centerLeft,
-        color: AuroraColors.electricMintCyan,
+        color: AuroraColors.studioWhite,
         icon: rightIcon,
         label: rightLabel,
         isLeftAligned: true,
       ),
       secondaryBackground: _SwipeRevealBanner(
         alignment: Alignment.centerRight,
-        color: AuroraColors.auroraViolet,
+        color: AuroraColors.coolGrey,
         icon: leftIcon,
         label: leftLabel,
         isLeftAligned: false,
@@ -222,7 +222,7 @@ class AnimatedMiniEqualizer extends StatefulWidget {
   const AnimatedMiniEqualizer({
     super.key,
     required this.isPlaying,
-    this.color = AuroraColors.electricMintCyan,
+    this.color = AuroraColors.studioWhite,
     this.size = 16,
   });
 
@@ -463,10 +463,8 @@ class _MarqueeTextState extends State<MarqueeText>
   }
 }
 
-/// Translucent frosted glass secondary pill CTA (`height: 50`, specular
-/// top-lit gradient border, `0.97x` spring press physics). When toggled active,
-/// lights up with a vibrant tinted glass fill, glowing accent border, and active
-/// accent icon/label.
+/// Matte secondary CTA pill (`#202024` at rest, `#2E2E35` with white border
+/// and dot when toggled active).
 class AuroraGlassButton extends StatelessWidget {
   /// Creates an [AuroraGlassButton].
   const AuroraGlassButton({
@@ -475,7 +473,7 @@ class AuroraGlassButton extends StatelessWidget {
     required this.onPressed,
     this.icon,
     this.isActive = false,
-    this.accentColor = AuroraColors.electricCoralRose,
+    this.accentColor = AuroraColors.studioWhite,
     this.expand = true,
     this.compact = false,
   });
@@ -492,63 +490,33 @@ class AuroraGlassButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final bool enabled = onPressed != null;
     final bool isDestructive = accentColor == AuroraColors.errorCoral;
-    final Color activeTint = isDestructive
-        ? AuroraColors.errorCoral
-        : (accentColor == AuroraColors.studioWhite
-              ? AuroraColors.studioIndigo
-              : accentColor);
     final Color bgColor = !enabled
-        ? Colors.white.withValues(alpha: 0.05)
-        : (isActive
-              ? activeTint.withValues(alpha: 0.24)
-              : Colors.white.withValues(alpha: 0.11));
+        ? AuroraColors.surfaceLevel1
+        : (isActive ? const Color(0xFF2E2E35) : AuroraColors.surfaceLevel2);
     final Color fgColor = !enabled
         ? AuroraColors.tertiaryGrey
-        : (isActive
-              ? (isDestructive
-                    ? AuroraColors.errorCoral
-                    : AuroraColors.studioWhite)
-              : (isDestructive
-                    ? AuroraColors.errorCoral
-                    : AuroraColors.studioWhite));
+        : (isDestructive ? AuroraColors.errorCoral : AuroraColors.studioWhite);
     final BorderRadius radius = BorderRadius.circular(999);
 
     return AuroraSpringPressable(
       pressedScale: 0.97,
       enabled: enabled,
       child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: compact ? 36 : 50),
+        constraints: BoxConstraints(minHeight: compact ? 36 : 48),
         child: AnimatedContainer(
-          duration: const Duration(milliseconds: 180),
+          duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
           decoration: BoxDecoration(
             borderRadius: radius,
             color: bgColor,
-            gradient: isActive || !enabled
-                ? null
-                : LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: <Color>[
-                      Colors.white.withValues(alpha: 0.15),
-                      Colors.white.withValues(alpha: 0.08),
-                    ],
-                  ),
             border: Border.all(
-              color: isActive
-                  ? activeTint.withValues(alpha: 0.72)
-                  : Colors.white.withValues(alpha: enabled ? 0.18 : 0.07),
-              width: 1.0,
+              color: isActive && enabled
+                  ? (isDestructive
+                        ? AuroraColors.errorCoral.withValues(alpha: 0.65)
+                        : Colors.white.withValues(alpha: 0.40))
+                  : Colors.white.withValues(alpha: enabled ? 0.08 : 0.04),
+              width: 0.75,
             ),
-            boxShadow: isActive && enabled
-                ? <BoxShadow>[
-                    BoxShadow(
-                      color: activeTint.withValues(alpha: 0.26),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
-                    ),
-                  ]
-                : null,
           ),
           child: Material(
             type: MaterialType.transparency,
@@ -563,20 +531,14 @@ class AuroraGlassButton extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: compact ? 13 : 18,
-                  vertical: compact ? 8 : 13,
+                  vertical: compact ? 8 : 12,
                 ),
                 child: Row(
                   mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: <Widget>[
                     if (icon != null) ...<Widget>[
-                      Icon(
-                        icon,
-                        size: compact ? 15 : 19,
-                        color: isActive && !isDestructive
-                            ? activeTint
-                            : fgColor,
-                      ),
+                      Icon(icon, size: compact ? 15 : 19, color: fgColor),
                       SizedBox(width: compact ? 5 : 7),
                     ],
                     Flexible(
@@ -585,14 +547,23 @@ class AuroraGlassButton extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         maxLines: 1,
                         style: TextStyle(
-                          color: isActive && !isDestructive
-                              ? Colors.white
-                              : fgColor,
-                          fontWeight: FontWeight.w700,
+                          color: fgColor,
+                          fontWeight: FontWeight.w600,
                           fontSize: compact ? 12 : 14,
                         ),
                       ),
                     ),
+                    if (isActive && enabled && !isDestructive) ...<Widget>[
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 5,
+                        height: 5,
+                        decoration: const BoxDecoration(
+                          color: AuroraColors.studioWhite,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -604,8 +575,8 @@ class AuroraGlassButton extends StatelessWidget {
   }
 }
 
-/// Sculptural circular frosted glass icon control (`40x40`, translucent rimmed
-/// pill, optional glowing active dot).
+/// Bare `40x40` icon button showing only a soft `white 10%` press ripple on
+/// tap, or a `black 44%` scrim circle when floating over bright cover art.
 class AuroraIconCapsule extends StatelessWidget {
   /// Creates an [AuroraIconCapsule].
   const AuroraIconCapsule({
@@ -637,33 +608,23 @@ class AuroraIconCapsule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color themeAccent =
-        accentColor ?? Theme.of(context).colorScheme.primary;
+    final Color themeAccent = accentColor ?? AuroraColors.studioWhite;
     final Color themeForeground = Theme.of(context).colorScheme.onSurface;
     final bool enabled = onPressed != null;
     final Color fg = !enabled
         ? Theme.of(context).colorScheme.onSurfaceVariant
         : (iconColor ?? (isActive ? themeAccent : themeForeground));
-    final Color fill = useDarkScrim
-        ? Colors.black.withValues(alpha: 0.38)
-        : (isActive
-              ? themeAccent.withValues(alpha: 0.20)
-              : Colors.white.withValues(alpha: 0.10));
 
     Widget control = AuroraSpringPressable(
-      pressedScale: 0.92,
+      pressedScale: 0.94,
       enabled: enabled,
       child: DecoratedBox(
         decoration: BoxDecoration(
           shape: circular ? BoxShape.circle : BoxShape.rectangle,
           borderRadius: circular ? null : BorderRadius.circular(12),
-          color: fill,
-          border: Border.all(
-            color: isActive
-                ? themeAccent.withValues(alpha: 0.55)
-                : Colors.white.withValues(alpha: useDarkScrim ? 0.22 : 0.18),
-            width: 0.85,
-          ),
+          color: useDarkScrim
+              ? Colors.black.withValues(alpha: 0.44)
+              : Colors.transparent,
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -673,8 +634,8 @@ class AuroraIconCapsule extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             customBorder: circular ? const CircleBorder() : null,
-            splashColor: Colors.white.withValues(alpha: 0.14),
-            highlightColor: Colors.white.withValues(alpha: 0.08),
+            splashColor: Colors.white.withValues(alpha: 0.10),
+            highlightColor: Colors.white.withValues(alpha: 0.10),
             onTap: enabled
                 ? () {
                     HapticFeedback.selectionClick();
@@ -696,12 +657,6 @@ class AuroraIconCapsule extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: themeAccent,
                         shape: BoxShape.circle,
-                        boxShadow: <BoxShadow>[
-                          BoxShadow(
-                            color: themeAccent.withValues(alpha: 0.8),
-                            blurRadius: 4,
-                          ),
-                        ],
                       ),
                     ),
                   ],
@@ -818,9 +773,8 @@ class _SaveBurstPainter extends CustomPainter {
       oldDelegate.scale != scale;
 }
 
-/// Sleek Liquid Glass filter chip (`height: 36`): inactive translucent `white 9%`
-/// with subtle `0.8px` specular rim; active solid luminous `#FFFFFF` with
-/// `#0A0A0E` `w700` typography and soft elevation shadow.
+/// Compact filter capsule (`34px` default height): `#1B1B20` inactive with
+/// `#B4B4BC` text; solid `#FFFFFF` active with `#0C0C0E` `w600` text.
 class AuroraFilterCapsule extends StatelessWidget {
   /// Creates an [AuroraFilterCapsule].
   const AuroraFilterCapsule({
@@ -842,32 +796,24 @@ class AuroraFilterCapsule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color accent = accentColor ?? Theme.of(context).colorScheme.primary;
-    final Color foreground = Theme.of(context).colorScheme.onSurface;
-    final Color onAccent = Theme.of(context).colorScheme.onPrimary;
     final BorderRadius radius = BorderRadius.circular(999);
+    final Color activeBg = accentColor ?? AuroraColors.studioWhite;
+    final Color activeFg = AuroraColors.studioCanvas;
+    const Color inactiveBg = Color(0xFF1B1B20);
+    const Color inactiveFg = Color(0xFFB4B4BC);
     return AuroraSpringPressable(
-      pressedScale: 0.96,
+      pressedScale: 0.97,
       child: AnimatedContainer(
-        height: compact ? 32 : 36,
+        height: compact ? 30 : 34,
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
         decoration: BoxDecoration(
           borderRadius: radius,
-          color: selected ? accent : Colors.white.withValues(alpha: 0.09),
+          color: selected ? activeBg : inactiveBg,
           border: Border.all(
-            color: selected ? accent : Colors.white.withValues(alpha: 0.15),
-            width: 0.8,
+            color: selected ? activeBg : AuroraColors.hairlineDivider,
+            width: 0.75,
           ),
-          boxShadow: selected
-              ? <BoxShadow>[
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    blurRadius: 10,
-                    offset: const Offset(0, 3),
-                  ),
-                ]
-              : null,
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -878,7 +824,7 @@ class AuroraFilterCapsule extends StatelessWidget {
               onTap();
             },
             child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 15),
+              padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 14),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
@@ -886,7 +832,7 @@ class AuroraFilterCapsule extends StatelessWidget {
                     Icon(
                       icon,
                       size: compact ? 13 : 14,
-                      color: selected ? onAccent : foreground,
+                      color: selected ? activeFg : inactiveFg,
                     ),
                     const SizedBox(width: 5),
                   ],
@@ -895,9 +841,9 @@ class AuroraFilterCapsule extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: selected ? onAccent : foreground,
+                      color: selected ? activeFg : inactiveFg,
                       fontSize: compact ? 11.5 : 12.5,
-                      fontWeight: FontWeight.w700,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ],

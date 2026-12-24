@@ -507,9 +507,13 @@ void main() {
       expect(find.text('Vibe Tuner'), findsNothing);
       expect(find.text('A–B Loop'), findsNothing);
 
-      await tester.ensureVisible(find.byTooltip('More options'));
+      final Finder nowPlayingMoreOptions = find.descendant(
+        of: find.byType(NowPlayingScreen),
+        matching: find.byTooltip('More options'),
+      );
+      await tester.ensureVisible(nowPlayingMoreOptions);
       await tester.pump();
-      await tester.tap(find.byTooltip('More options'));
+      await tester.tap(nowPlayingMoreOptions);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Playback Speed'));
       await tester.pumpAndSettle();

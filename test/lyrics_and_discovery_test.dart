@@ -23,6 +23,7 @@ import 'package:flute/core/theme/aurora_theme.dart';
 import 'package:flute/core/widgets/top_floating_pill.dart';
 import 'package:flute/features/player/presentation/lyrics_panel.dart';
 import 'package:flute/features/player/presentation/mini_player_bar.dart';
+import 'package:flute/features/player/presentation/now_playing_screen.dart';
 import 'package:flute/main.dart';
 import 'package:flute/online_music/audius/audius_music_provider.dart';
 import 'package:flute/online_music/itunes/itunes_music_provider.dart';
@@ -546,10 +547,10 @@ void main() {
     expect(await recentRepo.getRecentEntries(), isEmpty);
   });
 
-  test('AuroraTheme.themeFor supports Pure Pitch-Black AMOLED #000000 and Liquid Glass #07080F', () {
+  test('AuroraTheme.themeFor supports Pure Pitch-Black AMOLED #000000 and Obsidian #0C0C0E', () {
     expect(
       AuroraTheme.themeFor(ThemeSurfaceMode.matteOled).scaffoldBackgroundColor,
-      const Color(0xFF07080F),
+      const Color(0xFF0C0C0E),
     );
     expect(
       AuroraTheme.themeFor(ThemeSurfaceMode.trueBlack).scaffoldBackgroundColor,
@@ -745,7 +746,13 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.byTooltip('Saved in collection'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(NowPlayingScreen),
+          matching: find.byTooltip('Saved in collection'),
+        ),
+        findsOneWidget,
+      );
 
       // Verify online search track stayed STRICTLY out of Library (inLibrary == false)!
       final List<Track>? vaultTracks = await tester.runAsync(

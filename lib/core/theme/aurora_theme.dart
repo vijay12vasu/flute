@@ -17,13 +17,13 @@ abstract final class AuroraTheme {
       ThemeSurfaceMode.midnightLiquid => AuroraColors.studioCanvas,
     };
     final Color surface = switch (surfaceMode) {
-      ThemeSurfaceMode.amoledNoir => const Color(0xFF101014),
+      ThemeSurfaceMode.amoledNoir => const Color(0xFF121215),
       ThemeSurfaceMode.warmVinyl => AuroraColors.warmSurface,
       ThemeSurfaceMode.studioSlate => AuroraColors.slateSurface,
       ThemeSurfaceMode.midnightLiquid => AuroraColors.surfaceLevel1,
     };
     final Color elevatedSurface = switch (surfaceMode) {
-      ThemeSurfaceMode.amoledNoir => const Color(0xFF17171D),
+      ThemeSurfaceMode.amoledNoir => const Color(0xFF1B1B20),
       ThemeSurfaceMode.warmVinyl => Color.lerp(
         AuroraColors.warmSurface,
         AuroraColors.warmText,
@@ -50,12 +50,12 @@ abstract final class AuroraTheme {
         ? AuroraColors.warmAccent
         : surfaceMode == ThemeSurfaceMode.studioSlate
         ? AuroraColors.slateAccent
-        : AuroraColors.statusEmerald;
+        : AuroraColors.studioWhite;
 
     final ColorScheme colorScheme = ColorScheme.dark(
       primary: accentColor,
       onPrimary: background,
-      secondary: textColor,
+      secondary: AuroraColors.coolGrey,
       onSecondary: background,
       surface: surface,
       onSurface: textColor,
@@ -65,51 +65,88 @@ abstract final class AuroraTheme {
       outline: AuroraColors.hairlineDivider,
     );
 
+    final Color sheetBg = switch (surfaceMode) {
+      ThemeSurfaceMode.amoledNoir => const Color(0xFF0A0A0A),
+      ThemeSurfaceMode.warmVinyl => AuroraColors.warmSurface,
+      ThemeSurfaceMode.studioSlate => AuroraColors.slateSurface,
+      ThemeSurfaceMode.midnightLiquid => const Color(0xFF141418),
+    };
+
+    const List<String> fontFallback = <String>['sans-serif'];
+
     final TextTheme baseTextTheme = TextTheme(
       displaySmall: TextStyle(
-        fontFamilyFallback: <String>['Plus Jakarta Sans', 'sans-serif'],
+        fontFamily: 'PlusJakartaSans',
+        fontFamilyFallback: fontFallback,
         color: textColor,
+        fontSize: 28,
         fontWeight: FontWeight.w700,
-        letterSpacing: -0.5,
+        letterSpacing: -0.8,
+        fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
+      ),
+      headlineLarge: TextStyle(
+        fontFamily: 'PlusJakartaSans',
+        fontFamilyFallback: fontFallback,
+        color: textColor,
+        fontSize: 28,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.8,
         fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
       ),
       headlineMedium: TextStyle(
-        fontFamilyFallback: <String>['Plus Jakarta Sans', 'sans-serif'],
+        fontFamily: 'PlusJakartaSans',
+        fontFamilyFallback: fontFallback,
         color: textColor,
+        fontSize: 26,
         fontWeight: FontWeight.w700,
-        letterSpacing: -0.5,
+        letterSpacing: -0.7,
         fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
       ),
       titleLarge: TextStyle(
-        fontFamilyFallback: <String>['Plus Jakarta Sans', 'sans-serif'],
+        fontFamily: 'PlusJakartaSans',
+        fontFamilyFallback: fontFallback,
         color: textColor,
-        fontSize: 20,
+        fontSize: 18,
         fontWeight: FontWeight.w700,
         letterSpacing: -0.3,
         fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
       ),
       titleMedium: TextStyle(
+        fontFamily: 'PlusJakartaSans',
+        fontFamilyFallback: fontFallback,
         color: textColor,
         fontSize: 15,
         fontWeight: FontWeight.w600,
       ),
-      bodyLarge: TextStyle(color: textColor, fontSize: 15, height: 1.4),
+      bodyLarge: TextStyle(
+        fontFamily: 'PlusJakartaSans',
+        fontFamilyFallback: fontFallback,
+        color: textColor,
+        fontSize: 15,
+        height: 1.4,
+      ),
       bodyMedium: TextStyle(
-        color: mutedColor.withValues(alpha: 0.62),
+        fontFamily: 'PlusJakartaSans',
+        fontFamilyFallback: fontFallback,
+        color: mutedColor,
         fontSize: 13,
         fontWeight: FontWeight.w400,
         height: 1.4,
         fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
       ),
       labelLarge: TextStyle(
+        fontFamily: 'PlusJakartaSans',
+        fontFamilyFallback: fontFallback,
         color: textColor,
         fontWeight: FontWeight.w600,
         letterSpacing: 0.1,
         fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
       ),
       bodySmall: TextStyle(
-        color: mutedColor.withValues(alpha: 0.62),
-        fontSize: 11,
+        fontFamily: 'PlusJakartaSans',
+        fontFamilyFallback: fontFallback,
+        color: mutedColor.withValues(alpha: 0.78),
+        fontSize: 12,
         height: 1.25,
         fontFeatures: <FontFeature>[FontFeature.tabularFigures()],
       ),
@@ -118,6 +155,7 @@ abstract final class AuroraTheme {
     return ThemeData(
       useMaterial3: true,
       brightness: Brightness.dark,
+      fontFamily: 'PlusJakartaSans',
       colorScheme: colorScheme,
       scaffoldBackgroundColor: background,
       textTheme: baseTextTheme.apply(
@@ -132,26 +170,27 @@ abstract final class AuroraTheme {
         centerTitle: false,
       ),
       cardTheme: CardThemeData(
-        color: elevatedSurface.withValues(alpha: 0.92),
+        color: surface,
         elevation: 0,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: textColor.withValues(alpha: 0.09),
-            width: 0.8,
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(
+            color: AuroraColors.hairlineDivider,
+            width: 0.75,
           ),
         ),
       ),
       bottomSheetTheme: BottomSheetThemeData(
-        backgroundColor: surface,
-        modalBackgroundColor: surface,
+        backgroundColor: sheetBg,
+        modalBackgroundColor: sheetBg,
+        surfaceTintColor: Colors.transparent,
         shape: const RoundedRectangleBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
         showDragHandle: true,
-        dragHandleColor: Colors.white.withValues(alpha: 0.34),
-        dragHandleSize: const Size(38, 4),
-        modalBarrierColor: Colors.black.withValues(alpha: 0.58),
+        dragHandleColor: Colors.white.withValues(alpha: 0.22),
+        dragHandleSize: const Size(36, 4),
+        modalBarrierColor: Colors.black.withValues(alpha: 0.60),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.transparent,
@@ -186,10 +225,10 @@ abstract final class AuroraTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: textColor,
-          backgroundColor: surface.withValues(alpha: 0.75),
-          side: BorderSide(
-            color: textColor.withValues(alpha: 0.14),
-            width: 0.5,
+          backgroundColor: elevatedSurface,
+          side: const BorderSide(
+            color: AuroraColors.hairlineDivider,
+            width: 0.75,
           ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(999),
@@ -198,30 +237,32 @@ abstract final class AuroraTheme {
       ),
       dividerTheme: const DividerThemeData(
         color: AuroraColors.hairlineDivider,
-        thickness: 0.5,
+        thickness: 0.75,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: surface.withValues(alpha: 0.86),
+        fillColor: surfaceMode == ThemeSurfaceMode.midnightLiquid
+            ? const Color(0xFF1A1A1F)
+            : surface,
         hintStyle: TextStyle(color: mutedColor),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(
-            color: Colors.white.withValues(alpha: 0.14),
-            width: 0.8,
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(
+            color: AuroraColors.topSpecularHighlight,
+            width: 0.75,
           ),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(
-            color: Colors.white.withValues(alpha: 0.14),
-            width: 0.8,
+          borderRadius: BorderRadius.circular(12),
+          borderSide: const BorderSide(
+            color: AuroraColors.topSpecularHighlight,
+            width: 0.75,
           ),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(12),
           borderSide: BorderSide(
-            color: Colors.white.withValues(alpha: 0.32),
+            color: Colors.white.withValues(alpha: 0.16),
             width: 1.0,
           ),
         ),

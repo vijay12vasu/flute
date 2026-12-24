@@ -9,6 +9,7 @@ import '../../../audio/audio_player_adapter.dart';
 import '../../../audio/playable_track.dart';
 import '../../../audio/playback_providers.dart';
 import '../../../core/theme/artwork_accent_extractor.dart';
+import '../../../core/theme/aurora_colors.dart';
 import '../../../core/widgets/aurora_glass.dart';
 import '../../../core/widgets/duration_formatter.dart';
 import '../../../core/widgets/online_track_artwork.dart';
@@ -69,13 +70,12 @@ class _MiniPlayerBarState extends ConsumerState<MiniPlayerBar> {
     final Color surfaceTint = artAccent != null
         ? Color.lerp(artAccent, surfaceBase, 0.56)!
         : surfaceBase;
-    final Color progressColor =
-        artAccent ?? Theme.of(context).colorScheme.primary;
 
     void openNowPlaying() {
       widget.onOpenNowPlaying?.call();
       Navigator.of(context).push(
         PageRouteBuilder<void>(
+          opaque: false,
           transitionDuration: const Duration(milliseconds: 220),
           reverseTransitionDuration: const Duration(milliseconds: 200),
           pageBuilder: (_, _, _) => const NowPlayingScreen(),
@@ -127,48 +127,38 @@ class _MiniPlayerBarState extends ConsumerState<MiniPlayerBar> {
           }
         },
         child: AuroraLiquidGlassOverlay(
-          borderRadius: 16,
+          borderRadius: 14,
           sigma: 0,
           tintColor: surfaceTint,
           fillAlpha: 0.95,
           child: InkWell(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(14),
             onTap: openNowPlaying,
             child: DecoratedBox(
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: <Color>[
-                    Color.lerp(
-                      surfaceTint,
-                      artAccent ?? surfaceTint,
-                      0.16,
-                    )!.withValues(alpha: 0.98),
-                    surfaceTint.withValues(alpha: 0.97),
-                    Color.lerp(
-                      surfaceTint,
-                      Theme.of(context).colorScheme.primary,
-                      0.08,
-                    )!,
-                  ],
-                  stops: const <double>[0, 0.58, 1],
-                ),
-                border: Border.all(
-                  color: Theme.of(context).colorScheme.onSurface
-                      .withValues(alpha: 0.09),
-                  width: 0.8,
-                ),
+                borderRadius: BorderRadius.circular(14),
+                color: artAccent != null
+                    ? Color.lerp(
+                        Theme.of(context).scaffoldBackgroundColor ==
+                                AuroraColors.studioCanvas
+                            ? const Color(0xFF18181D)
+                            : surfaceTint,
+                        artAccent,
+                        0.22,
+                      )!
+                    : (Theme.of(context).scaffoldBackgroundColor ==
+                              AuroraColors.studioCanvas
+                          ? const Color(0xFF18181D)
+                          : surfaceTint),
               ),
               child: SizedBox(
-                height: 58,
+                height: 60,
                 child: Column(
                   mainAxisSize: MainAxisSize.max,
                   children: <Widget>[
                     Expanded(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 4, 5, 4),
+                        padding: const EdgeInsets.fromLTRB(8, 5, 4, 4),
                         child: Row(
                           children: <Widget>[
                             AnimatedSlide(
@@ -177,40 +167,21 @@ class _MiniPlayerBarState extends ConsumerState<MiniPlayerBar> {
                                   ? const Duration(milliseconds: 180)
                                   : Duration.zero,
                               curve: Curves.easeOutCubic,
-                              child: DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(10),
-                                  boxShadow: <BoxShadow>[
-                                    BoxShadow(
-                                      color:
-                                          (artAccent ??
-                                                  Theme.of(context)
-                                                      .colorScheme
-                                                      .primary)
-                                              .withValues(alpha: 0.28),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                child: Hero(
-                                  tag: 'flute_active_artwork',
-                                  child:
-                                      track.sourceType ==
-                                              TrackSourceTypes.online &&
-                                          (track.artworkUrl
-                                                  ?.trim()
-                                                  .isNotEmpty ??
-                                              false)
-                                      ? OnlineTrackArtwork(
-                                          artworkUrl: track.artworkUrl,
-                                          size: 42,
-                                          borderRadius: 10,
-                                          fallbackChild:
-                                              const _DefaultMiniArtwork(),
-                                        )
-                                      : const _DefaultMiniArtwork(),
-                                ),
+                              child: Hero(
+                                tag: 'flute_active_artwork',
+                                child:
+                                    track.sourceType ==
+                                            TrackSourceTypes.online &&
+                                        (track.artworkUrl?.trim().isNotEmpty ??
+                                            false)
+                                    ? OnlineTrackArtwork(
+                                        artworkUrl: track.artworkUrl,
+                                        size: 44,
+                                        borderRadius: 8,
+                                        fallbackChild:
+                                            const _DefaultMiniArtwork(),
+                                      )
+                                    : const _DefaultMiniArtwork(),
                               ),
                             ),
                             const SizedBox(width: 11),
@@ -226,7 +197,7 @@ class _MiniPlayerBarState extends ConsumerState<MiniPlayerBar> {
                                       color: Theme.of(context)
                                           .colorScheme
                                           .onSurface,
-                                      fontWeight: FontWeight.w700,
+                                      fontWeight: FontWeight.w600,
                                       fontSize: 14.5,
                                     ),
                                   ),
@@ -300,11 +271,14 @@ class _MiniPlayerBarState extends ConsumerState<MiniPlayerBar> {
                         ),
                       ),
                     ),
-                    SizedBox(
-                      height: 2,
-                      child: _MiniPlayerProgressLine(
-                        total: total,
-                        accentColor: progressColor,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: SizedBox(
+                        height: 2,
+                        child: _MiniPlayerProgressLine(
+                          total: total,
+                          accentColor: AuroraColors.studioWhite,
+                        ),
                       ),
                     ),
                   ],
@@ -324,17 +298,12 @@ class _DefaultMiniArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final Color surface = Theme.of(context).colorScheme.surface;
-    final Color accent = Theme.of(context).colorScheme.primary;
     return Container(
-      width: 42,
-      height: 42,
+      width: 44,
+      height: 44,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(10),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: <Color>[Color.lerp(surface, accent, 0.42)!, surface],
-        ),
+        borderRadius: BorderRadius.circular(8),
+        color: surface,
       ),
       child: Icon(
         Icons.music_note_rounded,
@@ -403,34 +372,16 @@ class _MiniPlayerProgressLine extends ConsumerWidget {
         : 0.0;
 
     return SizedBox(
-      height: 2.5,
+      height: 2,
       width: double.infinity,
       child: Stack(
         fit: StackFit.expand,
         children: <Widget>[
-          ColoredBox(
-            color: Theme.of(context).colorScheme.onSurfaceVariant
-                .withValues(alpha: 0.22),
-          ),
+          ColoredBox(color: Colors.white.withValues(alpha: 0.18)),
           FractionallySizedBox(
             alignment: Alignment.centerLeft,
             widthFactor: progress,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: <Color>[
-                    accentColor,
-                    Color.lerp(accentColor, Colors.white, 0.55)!,
-                  ],
-                ),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: accentColor.withValues(alpha: 0.65),
-                    blurRadius: 6,
-                  ),
-                ],
-              ),
-            ),
+            child: ColoredBox(color: accentColor),
           ),
         ],
       ),
