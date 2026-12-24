@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../providers/theme_surface_provider.dart';
 import 'aurora_colors.dart';
 
-/// Material 3 theme definition for Flute's Flagship OLED & AMOLED design language.
+/// Material 3 dark theme definitions for Flute.
 abstract final class AuroraTheme {
   /// Primary dark theme (`Matte OLED #09090C`).
   static ThemeData get darkTheme => themeFor(ThemeSurfaceMode.matteOled);

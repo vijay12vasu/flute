@@ -456,10 +456,22 @@ void main() {
       final Finder dock = find.byKey(
         const ValueKey<String>('flute_navigation_dock'),
       );
-      expect(find.descendant(of: dock, matching: find.text('Home')), findsOneWidget);
-      expect(find.descendant(of: dock, matching: find.text('Library')), findsNothing);
-      expect(find.descendant(of: dock, matching: find.text('Search')), findsOneWidget);
-      expect(find.descendant(of: dock, matching: find.text('Playlists')), findsOneWidget);
+      expect(
+        find.descendant(of: dock, matching: find.text('Home')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dock, matching: find.text('Library')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: dock, matching: find.text('Search')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dock, matching: find.text('Playlists')),
+        findsOneWidget,
+      );
       expect(find.text('Settings'), findsNothing);
       expect(find.byTooltip('Account & Settings'), findsWidgets);
 
@@ -878,9 +890,7 @@ void main() {
         expect(
           tester
               .getRect(
-                find.byKey(
-                  const ValueKey<String>('flute_navigation_collapse'),
-                ),
+                find.byKey(const ValueKey<String>('flute_navigation_collapse')),
               )
               .height,
           0,
@@ -1139,7 +1149,9 @@ void main() {
               ],
             ),
           ],
-          child: MaterialApp(home: Scaffold(body: SearchScreen(account: account))),
+          child: MaterialApp(
+            home: Scaffold(body: SearchScreen(account: account)),
+          ),
         ),
       );
       await tester.pumpAndSettle();

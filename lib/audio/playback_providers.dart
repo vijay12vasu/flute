@@ -601,7 +601,7 @@ class PlaybackController extends Notifier<FlutePlaybackSnapshot> {
         );
   }
 
-  /// Switches playback seamlessly to a saved independent [SavedQueue] snapshot.
+  /// Switches playback to a saved independent [SavedQueue] snapshot.
   Future<void> switchToSavedQueue(SavedQueue saved) async {
     final PersistedPlaybackState? decoded = ref
         .read(playbackStateRepositoryProvider)

@@ -59,10 +59,10 @@ class _StubCloudProvider implements CloudStorageProvider {
   @override
   Future<CloudAccountProfile> signIn() async => const CloudAccountProfile(
     providerType: CloudProviderType.googleDrive,
-    accountId: 'acc-v4',
-    email: 'v4@gmail.com',
-    displayName: 'V4 User',
-    rootFolderId: 'root-v4',
+    accountId: 'acc-search',
+    email: 'search@flute.test',
+    displayName: 'Search User',
+    rootFolderId: 'root-search',
   );
 
   @override
@@ -72,7 +72,7 @@ class _StubCloudProvider implements CloudStorageProvider {
   Future<void> signOut() async {}
 
   @override
-  Future<String> ensureRootFolder() async => 'root-v4';
+  Future<String> ensureRootFolder() async => 'root-search';
 
   @override
   Future<List<CloudAudioFile>> listAudioFiles() async =>

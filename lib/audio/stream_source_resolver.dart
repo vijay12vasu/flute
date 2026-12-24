@@ -99,10 +99,7 @@ class LibraryStreamSourceResolver
 
   final LinkedHashMap<String, ({CloudStreamSource source, DateTime expiresAt})>
   _resolvedCache =
-      LinkedHashMap<
-        String,
-        ({CloudStreamSource source, DateTime expiresAt})
-      >();
+      LinkedHashMap<String, ({CloudStreamSource source, DateTime expiresAt})>();
 
   @override
   void evictTrackStream(PlayableTrack track) {
@@ -164,7 +161,8 @@ class LibraryStreamSourceResolver
       final CloudStreamSource source = isOnline
           ? await future.timeout(onlineResolveTimeout)
           : await future;
-      if (isOnline && StreamSourceValidator.isPreviewStreamUri(source.streamUri)) {
+      if (isOnline &&
+          StreamSourceValidator.isPreviewStreamUri(source.streamUri)) {
         _resolvedCache.remove(cacheKey);
         throw const OnlineMusicException(
           'Rejected 30-second preview stream URL.',

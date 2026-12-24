@@ -42,13 +42,15 @@ class _NoopCloud implements CloudStorageProvider {
   @override
   Future<void> deleteFile(String remoteFileId) async {}
   @override
-  Future<CloudAudioFile> renameFile(String remoteFileId, String newTitle) async =>
-      CloudAudioFile(
-        remoteFileId: remoteFileId,
-        cloudType: CloudProviderType.googleDrive,
-        fileName: '$remoteFileId.mp3',
-        title: newTitle,
-      );
+  Future<CloudAudioFile> renameFile(
+    String remoteFileId,
+    String newTitle,
+  ) async => CloudAudioFile(
+    remoteFileId: remoteFileId,
+    cloudType: CloudProviderType.googleDrive,
+    fileName: '$remoteFileId.mp3',
+    title: newTitle,
+  );
   @override
   Future<CloudStorageQuota> getStorageQuota() async =>
       const CloudStorageQuota(usedBytes: 0, limitBytes: null);
@@ -63,9 +65,12 @@ class _NoopCloud implements CloudStorageProvider {
   Future<CloudAccountProfile?> getCurrentAccount() async => null;
   @override
   Future<CloudStreamSource> getStreamSource(String remoteFileId) async =>
-      CloudStreamSource(streamUri: Uri.parse('https://example.com/$remoteFileId'));
+      CloudStreamSource(
+        streamUri: Uri.parse('https://example.com/$remoteFileId'),
+      );
   @override
-  Future<List<CloudAudioFile>> listAudioFiles() async => const <CloudAudioFile>[];
+  Future<List<CloudAudioFile>> listAudioFiles() async =>
+      const <CloudAudioFile>[];
   @override
   Future<String?> loadMetadataFile({required String fileName}) async => null;
   @override
@@ -75,10 +80,10 @@ class _NoopCloud implements CloudStorageProvider {
   }) async {}
   @override
   Future<CloudAccountProfile> signIn() async => const CloudAccountProfile(
-        providerType: CloudProviderType.googleDrive,
-        accountId: 'acc',
-        email: 'user@flute.test',
-      );
+    providerType: CloudProviderType.googleDrive,
+    accountId: 'acc',
+    email: 'user@flute.test',
+  );
   @override
   Future<void> signOut() async {}
   @override
@@ -120,7 +125,8 @@ class _NoopOnline implements OnlineMusicProvider {
     String? sourceProvider,
     int retryStep = 0,
     bool forceRefresh = false,
-  }) async => ResolvedAudioStream(streamUri: Uri.parse('https://example.com/a.mp3'));
+  }) async =>
+      ResolvedAudioStream(streamUri: Uri.parse('https://example.com/a.mp3'));
   @override
   Future<PastedLinkResolution> resolvePastedLink(String rawUrl) async =>
       throw UnimplementedError();
@@ -131,11 +137,11 @@ class _NoopOnline implements OnlineMusicProvider {
     int limit = 30,
     OnlineSearchSourceFilter sourceFilter = OnlineSearchSourceFilter.all,
   }) async => const OnlineSearchPage(
-        items: <OnlineTrackResult>[],
-        page: 1,
-        hasMore: false,
-        total: 0,
-      );
+    items: <OnlineTrackResult>[],
+    page: 1,
+    hasMore: false,
+    total: 0,
+  );
 }
 
 class _NoopPlayer implements AudioPlayerAdapter {
@@ -192,16 +198,19 @@ class _NoopPlayer implements AudioPlayerAdapter {
     _dur.add(duration);
     return duration;
   }
+
   @override
   Future<void> play() async {
     _isPlaying = true;
     _playing.add(true);
   }
+
   @override
   Future<void> pause() async {
     _isPlaying = false;
     _playing.add(false);
   }
+
   @override
   Future<void> stop() async {
     _isPlaying = false;
@@ -209,6 +218,7 @@ class _NoopPlayer implements AudioPlayerAdapter {
     _playing.add(false);
     _proc.add(_state);
   }
+
   @override
   Future<void> seek(Duration position) async {}
   @override
@@ -350,7 +360,10 @@ void main() {
       final Finder dock = find.byKey(
         const ValueKey<String>('flute_navigation_dock'),
       );
-      expect(find.descendant(of: dock, matching: find.text('Home')), findsOneWidget);
+      expect(
+        find.descendant(of: dock, matching: find.text('Home')),
+        findsOneWidget,
+      );
       expect(
         find.descendant(of: dock, matching: find.text('Search')),
         findsOneWidget,

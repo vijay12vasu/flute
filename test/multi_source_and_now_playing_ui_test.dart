@@ -681,7 +681,8 @@ void main() {
       final CloudProviderRegistry registry = CloudProviderRegistry(
         <CloudStorageProvider>[cloudProvider],
       );
-      final _TestMultiSourceProvider onlineProvider = _TestMultiSourceProvider();
+      final _TestMultiSourceProvider onlineProvider =
+          _TestMultiSourceProvider();
       final LibraryRepository libRepo = LibraryRepository(
         database: db,
         registry: registry,

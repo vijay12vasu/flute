@@ -382,7 +382,7 @@ class YouTubeStreamResolver implements StreamLinkResolver {
 
   static const int _probeMaxByteInclusive = 1023;
   static const int defaultChunkSizeBytes =
-      128 * 1024; // 128 KB ultra-fast start.
+      128 * 1024; // 128 KB initial chunk size for fast playback start.
   static const Duration manifestFetchTimeout = Duration(milliseconds: 2200);
   static const Duration initialProbeTimeout = Duration(milliseconds: 1400);
   static const Duration failedVideoCacheTtl = Duration(minutes: 15);

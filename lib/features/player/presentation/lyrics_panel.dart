@@ -26,12 +26,10 @@ import '../../../online_music/online_music.dart';
 /// Builds a normalized per-song identifier (`title|artist`) for persisting
 /// lyrics sync offsets cleanly across playback sessions and sources.
 String lyricsSongSyncKey({required String title, String? artist}) {
-  final String cleanTitle = LrclibLyricsService.sanitizeTitleForLyrics(
-    title,
-  ).toLowerCase();
-  final String cleanArtist = LrclibLyricsService.sanitizeArtistForLyrics(
-    artist,
-  ).toLowerCase();
+  final String cleanTitle = LrclibLyricsService.sanitizeTitleForLyrics(title)
+      .toLowerCase();
+  final String cleanArtist = LrclibLyricsService.sanitizeArtistForLyrics(artist)
+      .toLowerCase();
   return '$cleanTitle|$cleanArtist';
 }
 
@@ -540,11 +538,8 @@ class _PeekableCinematicLyricsCardState
                             (Map<String, int> map) => map[syncKey] ?? 0,
                           ),
                         );
-                        final int adjustedMs =
-                            (pos.inMilliseconds + offsetMs).clamp(
-                              0,
-                              0x7fffffff,
-                            );
+                        final int adjustedMs = (pos.inMilliseconds + offsetMs)
+                            .clamp(0, 0x7fffffff);
                         final int idx = result.activeLineIndexAt(
                           Duration(milliseconds: adjustedMs),
                         );
@@ -1089,7 +1084,8 @@ class _FullScreenCinematicLyricsViewState
                                 Icon(
                                   Icons.tune_rounded,
                                   size: 13.5,
-                                  color: (_showSyncControls || syncOffsetMs != 0)
+                                  color:
+                                      (_showSyncControls || syncOffsetMs != 0)
                                       ? AuroraColors.midnightInk
                                       : Colors.white,
                                 ),
@@ -1177,36 +1173,35 @@ class _FullScreenCinematicLyricsViewState
                                           itemBuilder: (_) =>
                                               _lyricsTranslationLanguages
                                                   .map(
-                                                    (lang) =>
-                                                        PopupMenuItem<String>(
-                                                          value: lang.code,
-                                                          child: Row(
-                                                            children: <Widget>[
-                                                              Icon(
+                                                    (
+                                                      lang,
+                                                    ) => PopupMenuItem<String>(
+                                                      value: lang.code,
+                                                      child: Row(
+                                                        children: <Widget>[
+                                                          Icon(
+                                                            selectedLang ==
+                                                                    lang.code
+                                                                ? FluteIcons
+                                                                      .done
+                                                                : FluteIcons
+                                                                      .circle,
+                                                            size: 15,
+                                                            color:
                                                                 selectedLang ==
-                                                                        lang
-                                                                            .code
-                                                                    ? FluteIcons
-                                                                          .done
-                                                                    : FluteIcons
-                                                                          .circle,
-                                                                size: 15,
-                                                                color:
-                                                                    selectedLang ==
-                                                                        lang
-                                                                            .code
-                                                                    ? AuroraColors
-                                                                          .statusEmerald
-                                                                    : Colors
-                                                                          .transparent,
-                                                              ),
-                                                              const SizedBox(
-                                                                width: 8,
-                                                              ),
-                                                              Text(lang.label),
-                                                            ],
+                                                                    lang.code
+                                                                ? AuroraColors
+                                                                      .statusEmerald
+                                                                : Colors
+                                                                      .transparent,
                                                           ),
-                                                        ),
+                                                          const SizedBox(
+                                                            width: 8,
+                                                          ),
+                                                          Text(lang.label),
+                                                        ],
+                                                      ),
+                                                    ),
                                                   )
                                                   .toList(growable: false),
                                           child: Text(
@@ -1601,10 +1596,11 @@ class _FullScreenCinematicLyricsViewState
                                 HapticFeedback.selectionClick();
                                 _resumeAutoScrollNow();
                                 final int rawTargetMs =
-                                    line.timestamp.inMilliseconds - syncOffsetMs;
+                                    line.timestamp.inMilliseconds -
+                                    syncOffsetMs;
                                 final int maxSeekMs =
                                     (effectiveDurationMs != null &&
-                                            effectiveDurationMs > 0)
+                                        effectiveDurationMs > 0)
                                     ? effectiveDurationMs
                                     : 0x7fffffff;
                                 ref
@@ -2081,7 +2077,10 @@ class _SyncedLyricsPanelState extends ConsumerState<SyncedLyricsPanel> {
                               .read(playbackControllerProvider.notifier)
                               .seek(
                                 Duration(
-                                  milliseconds: rawTargetMs.clamp(0, 0x7fffffff),
+                                  milliseconds: rawTargetMs.clamp(
+                                    0,
+                                    0x7fffffff,
+                                  ),
                                 ),
                               );
                         },

@@ -28,10 +28,8 @@ Future<void> showPasteAnyLinkDialog(
 }) {
   return showDialog<void>(
     context: context,
-    builder: (_) => _PasteAnyLinkDialog(
-      account: account,
-      initialText: initialText,
-    ),
+    builder: (_) =>
+        _PasteAnyLinkDialog(account: account, initialText: initialText),
   );
 }
 
@@ -125,7 +123,9 @@ Future<void> performSharedLinkAction(
             return;
           case SharedLinkAction.addToFavorites:
             if (!saved.isFavorite) {
-              await ref.read(libraryRepositoryProvider).toggleFavorite(saved.id);
+              await ref
+                  .read(libraryRepositoryProvider)
+                  .toggleFavorite(saved.id);
             }
             await triggerPlaylistBackupBestEffort(ref, account.cloudType);
             if (context.mounted) {
@@ -189,7 +189,8 @@ Future<void> _importResolvedPlaylist(
   if (context.mounted) {
     showTopFloatingPill(
       context,
-      message: 'Imported ${savedTracks.length} songs into "${playlist.playlistTitle}"',
+      message:
+          'Imported ${savedTracks.length} songs into "${playlist.playlistTitle}"',
       icon: Icons.playlist_add_check_rounded,
     );
   }

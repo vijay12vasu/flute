@@ -8,14 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 /// Platform-independent playback processing states.
-enum FluteProcessingState {
-  idle,
-  loading,
-  buffering,
-  ready,
-  completed,
-  error,
-}
+enum FluteProcessingState { idle, loading, buffering, ready, completed, error }
 
 /// Categories used for playback recovery and user messages.
 enum PlaybackFailureKind { network, expiredOrRestricted, unavailable, source }

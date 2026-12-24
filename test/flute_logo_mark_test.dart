@@ -29,7 +29,9 @@ void main() {
 
     expect(find.byType(FluteLogoMark), findsNWidgets(2));
     expect(find.byType(FluteLogo), findsOneWidget);
-    final List<Image> images = tester.widgetList<Image>(find.byType(Image)).toList();
+    final List<Image> images = tester
+        .widgetList<Image>(find.byType(Image))
+        .toList();
     expect(images, hasLength(2));
     for (final Image image in images) {
       expect(

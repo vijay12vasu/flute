@@ -8,8 +8,7 @@ typedef CloudUploadProgressCallback = void Function(
   int totalBytes,
 );
 
-/// Contract implemented by every cloud storage integration (Google Drive V1,
-/// Dropbox/OneDrive V2, etc.).
+/// Contract implemented by cloud storage backends (Google Drive, etc.).
 ///
 /// UI, database, playlists, and audio playback layers must depend strictly on
 /// this interface and never import concrete provider implementations directly.

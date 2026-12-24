@@ -408,9 +408,7 @@ class _UpNextQueueSheetState extends ConsumerState<UpNextQueueSheet> {
                         alpha: 0.08,
                       ),
                       leading: Icon(
-                        isCurrent
-                            ? FluteIcons.waveform
-                            : FluteIcons.musicNote,
+                        isCurrent ? FluteIcons.waveform : FluteIcons.musicNote,
                         color: isCurrent
                             ? AuroraColors.statusEmerald
                             : AuroraColors.mutedSlate,

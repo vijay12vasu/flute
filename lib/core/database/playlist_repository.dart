@@ -333,8 +333,8 @@ class PlaylistRepository {
     _notifyPlaylistsChanged();
   }
 
-  /// Saves per-playlist Smart Resume coordinates ([trackRemoteFileId] +
-  /// [positionMs]) cleanly so returning to this playlist resumes seamlessly.
+  /// Saves per-playlist resume state ([trackRemoteFileId] + [positionMs])
+  /// so returning to this playlist resumes at the saved position.
   Future<void> savePlaylistResumeState({
     required int playlistId,
     required String? trackRemoteFileId,

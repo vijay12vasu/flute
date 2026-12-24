@@ -115,241 +115,270 @@ class _ArtistAlbumScreenState extends ConsumerState<ArtistAlbumScreen> {
             Positioned.fill(
               child: SafeArea(
                 child: FutureBuilder<List<OnlineTrackResult>>(
-            future: _catalogFuture,
-            builder:
-                (
-                  BuildContext context,
-                  AsyncSnapshot<List<OnlineTrackResult>> snap,
-                ) {
-                  final List<OnlineTrackResult> items =
-                      snap.data ?? const <OnlineTrackResult>[];
-                  final List<PlayableTrack> queue = items
-                      .map(
-                        (OnlineTrackResult r) => onlineResultToPlayableTrack(
-                          r,
-                          cloudType: widget.account.cloudType,
-                        ),
-                      )
-                      .toList(growable: false);
-                  final String? heroArt =
-                      widget.heroArtworkUrl ??
-                      (items.isNotEmpty ? items.first.artworkUrl : null);
+                  future: _catalogFuture,
+                  builder:
+                      (
+                        BuildContext context,
+                        AsyncSnapshot<List<OnlineTrackResult>> snap,
+                      ) {
+                        final List<OnlineTrackResult> items =
+                            snap.data ?? const <OnlineTrackResult>[];
+                        final List<PlayableTrack> queue = items
+                            .map(
+                              (OnlineTrackResult r) =>
+                                  onlineResultToPlayableTrack(
+                                    r,
+                                    cloudType: widget.account.cloudType,
+                                  ),
+                            )
+                            .toList(growable: false);
+                        final String? heroArt =
+                            widget.heroArtworkUrl ??
+                            (items.isNotEmpty ? items.first.artworkUrl : null);
 
-                  return CustomScrollView(
-                    slivers: <Widget>[
-                      SliverAppBar(
-                        pinned: true,
-                        expandedHeight: 252,
-                        backgroundColor: theme.scaffoldBackgroundColor,
-                        title: Text(
-                          widget.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        flexibleSpace: FlexibleSpaceBar(
-                          collapseMode: CollapseMode.parallax,
-                          background: _ArtistAlbumHero(
-                            artworkUrl: heroArt,
-                            title: widget.title,
-                            isAlbum: widget.isAlbum,
-                            artistName: widget.artistName,
-                          ),
-                        ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                          child: Text(
-                            'Top Tracks',
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ),
-                      ),
-                      if (queue.isNotEmpty)
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-                          sliver: SliverToBoxAdapter(
-                            child: Row(
-                              children: <Widget>[
-                                Expanded(
-                                  child: AuroraAccentButton(
-                                    label: 'Play All',
-                                    icon: Icons.play_arrow_rounded,
-                                    onPressed: () {
-                                      HapticFeedback.selectionClick();
-                                      ref
-                                          .read(
-                                            playbackControllerProvider.notifier,
-                                          )
-                                          .playTracks(queue);
-                                    },
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: SizedBox(
-                                    height: 48,
-                                    child: OutlinedButton.icon(
-                                      icon: const Icon(Icons.shuffle_rounded),
-                                      label: const Text('Shuffle'),
-                                      onPressed: () async {
-                                        HapticFeedback.selectionClick();
-                                        final PlaybackController
-                                        ctrl = ref.read(
-                                          playbackControllerProvider.notifier,
-                                        );
-                                        if (!ref
-                                            .read(playbackControllerProvider)
-                                            .shuffleEnabled) {
-                                          await ctrl.toggleShuffle();
-                                        }
-                                        await ctrl.playTracks(queue);
-                                      },
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      if (snap.connectionState == ConnectionState.waiting)
-                        const SliverToBoxAdapter(child: TrackRowSkeletonList())
-                      else if (snap.hasError)
-                        SliverPadding(
-                          padding: const EdgeInsets.all(20),
-                          sliver: SliverToBoxAdapter(
-                            child: Text(
-                              'Could not load ${widget.isAlbum ? 'album' : 'artist'} tracks.',
-                              style: const TextStyle(
-                                color: AuroraColors.mutedSlate,
+                        return CustomScrollView(
+                          slivers: <Widget>[
+                            SliverAppBar(
+                              pinned: true,
+                              expandedHeight: 252,
+                              backgroundColor: theme.scaffoldBackgroundColor,
+                              title: Text(
+                                widget.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        )
-                      else if (items.isEmpty)
-                        const SliverPadding(
-                          padding: EdgeInsets.all(24),
-                          sliver: SliverToBoxAdapter(
-                            child: Center(
-                              child: Text(
-                                'No songs found.',
-                                style: TextStyle(
-                                  color: AuroraColors.mutedSlate,
+                              flexibleSpace: FlexibleSpaceBar(
+                                collapseMode: CollapseMode.parallax,
+                                background: _ArtistAlbumHero(
+                                  artworkUrl: heroArt,
+                                  title: widget.title,
+                                  isAlbum: widget.isAlbum,
+                                  artistName: widget.artistName,
                                 ),
                               ),
                             ),
-                          ),
-                        )
-                      else
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            16,
-                            0,
-                            16,
-                            (!widget.isAlbum && items.isNotEmpty)
-                                ? 12
-                                : bottomTailPadding,
-                          ),
-                          sliver: SliverFixedExtentList(
-                            itemExtent: 74,
-                            delegate: SliverChildBuilderDelegate(
-                              addAutomaticKeepAlives: false,
-                              childCount: items.length,
-                              (BuildContext context, int index) {
-                                final OnlineTrackResult item = items[index];
-                                final String remoteId =
-                                    LibraryRepository.onlineRemoteFileId(item);
-                                final bool isCurrent =
-                                    currentRemoteFileId == remoteId;
-                                return RepaintBoundary(
-                                  child: ListTile(
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 4,
-                                      vertical: 2,
-                                    ),
-                                    onTap: () {
-                                      HapticFeedback.selectionClick();
-                                      ref
-                                          .read(
-                                            playbackControllerProvider.notifier,
-                                          )
-                                          .playTracks(queue, startIndex: index);
-                                    },
-                                    leading: OnlineTrackArtwork(
-                                      artworkUrl: item.artworkUrl,
-                                      size: 48,
-                                      borderRadius: 10,
-                                    ),
-                                    title: Text(
-                                      item.title,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: isCurrent
-                                            ? theme.colorScheme.primary
-                                            : theme.colorScheme.onSurface,
-                                        fontWeight: FontWeight.w600,
-                                        fontSize: 14,
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  16,
+                                  16,
+                                  8,
+                                ),
+                                child: Text(
+                                  'Top Tracks',
+                                  style: theme.textTheme.titleMedium,
+                                ),
+                              ),
+                            ),
+                            if (queue.isNotEmpty)
+                              SliverPadding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  14,
+                                ),
+                                sliver: SliverToBoxAdapter(
+                                  child: Row(
+                                    children: <Widget>[
+                                      Expanded(
+                                        child: AuroraAccentButton(
+                                          label: 'Play All',
+                                          icon: Icons.play_arrow_rounded,
+                                          onPressed: () {
+                                            HapticFeedback.selectionClick();
+                                            ref
+                                                .read(
+                                                  playbackControllerProvider
+                                                      .notifier,
+                                                )
+                                                .playTracks(queue);
+                                          },
+                                        ),
                                       ),
-                                    ),
-                                    subtitle: Text(
-                                      item.searchSubtitle ??
-                                          formatTrackDuration(
-                                            item.durationMs == null
-                                                ? null
-                                                : Duration(
-                                                    milliseconds:
-                                                        item.durationMs!,
-                                                  ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: SizedBox(
+                                          height: 48,
+                                          child: OutlinedButton.icon(
+                                            icon: const Icon(
+                                              Icons.shuffle_rounded,
+                                            ),
+                                            label: const Text('Shuffle'),
+                                            onPressed: () async {
+                                              HapticFeedback.selectionClick();
+                                              final PlaybackController ctrl =
+                                                  ref.read(
+                                                    playbackControllerProvider
+                                                        .notifier,
+                                                  );
+                                              if (!ref
+                                                  .read(
+                                                    playbackControllerProvider,
+                                                  )
+                                                  .shuffleEnabled) {
+                                                await ctrl.toggleShuffle();
+                                              }
+                                              await ctrl.playTracks(queue);
+                                            },
                                           ),
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color:
-                                            theme.colorScheme.onSurfaceVariant,
-                                        fontSize: 12,
+                                        ),
                                       ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            if (snap.connectionState == ConnectionState.waiting)
+                              const SliverToBoxAdapter(
+                                child: TrackRowSkeletonList(),
+                              )
+                            else if (snap.hasError)
+                              SliverPadding(
+                                padding: const EdgeInsets.all(20),
+                                sliver: SliverToBoxAdapter(
+                                  child: Text(
+                                    'Could not load ${widget.isAlbum ? 'album' : 'artist'} tracks.',
+                                    style: const TextStyle(
+                                      color: AuroraColors.mutedSlate,
                                     ),
-                                    trailing: IconButton(
-                                      tooltip: 'Add to Playlist',
-                                      icon: Icon(
-                                        Icons.playlist_add_rounded,
-                                        color: theme.colorScheme.primary,
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              )
+                            else if (items.isEmpty)
+                              const SliverPadding(
+                                padding: EdgeInsets.all(24),
+                                sliver: SliverToBoxAdapter(
+                                  child: Center(
+                                    child: Text(
+                                      'No songs found.',
+                                      style: TextStyle(
+                                        color: AuroraColors.mutedSlate,
                                       ),
-                                      onPressed: () async {
-                                        final Track saved =
-                                            await _saveForPlaylist(item);
-                                        if (context.mounted) {
-                                          await showAddToPlaylistSheet(
-                                            context,
-                                            ref,
-                                            tracks: <Track>[saved],
-                                            cloudType: widget.account.cloudType,
-                                          );
-                                        }
-                                      },
                                     ),
                                   ),
-                                );
-                              },
-                            ),
-                          ),
-                        ),
-                      if (!widget.isAlbum && items.isNotEmpty)
-                        SliverToBoxAdapter(
-                          child: _ArtistAlbumReleases(
-                            items: items,
-                            account: widget.account,
-                            artistName: widget.title,
-                            bottomPadding: bottomTailPadding,
-                          ),
-                        ),
-                    ],
-                  );
-                },
+                                ),
+                              )
+                            else
+                              SliverPadding(
+                                padding: EdgeInsets.fromLTRB(
+                                  16,
+                                  0,
+                                  16,
+                                  (!widget.isAlbum && items.isNotEmpty)
+                                      ? 12
+                                      : bottomTailPadding,
+                                ),
+                                sliver: SliverFixedExtentList(
+                                  itemExtent: 74,
+                                  delegate: SliverChildBuilderDelegate(
+                                    addAutomaticKeepAlives: false,
+                                    childCount: items.length,
+                                    (BuildContext context, int index) {
+                                      final OnlineTrackResult item =
+                                          items[index];
+                                      final String remoteId =
+                                          LibraryRepository.onlineRemoteFileId(
+                                            item,
+                                          );
+                                      final bool isCurrent =
+                                          currentRemoteFileId == remoteId;
+                                      return RepaintBoundary(
+                                        child: ListTile(
+                                          contentPadding:
+                                              const EdgeInsets.symmetric(
+                                                horizontal: 4,
+                                                vertical: 2,
+                                              ),
+                                          onTap: () {
+                                            HapticFeedback.selectionClick();
+                                            ref
+                                                .read(
+                                                  playbackControllerProvider
+                                                      .notifier,
+                                                )
+                                                .playTracks(
+                                                  queue,
+                                                  startIndex: index,
+                                                );
+                                          },
+                                          leading: OnlineTrackArtwork(
+                                            artworkUrl: item.artworkUrl,
+                                            size: 48,
+                                            borderRadius: 10,
+                                          ),
+                                          title: Text(
+                                            item.title,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: isCurrent
+                                                  ? theme.colorScheme.primary
+                                                  : theme.colorScheme.onSurface,
+                                              fontWeight: FontWeight.w600,
+                                              fontSize: 14,
+                                            ),
+                                          ),
+                                          subtitle: Text(
+                                            item.searchSubtitle ??
+                                                formatTrackDuration(
+                                                  item.durationMs == null
+                                                      ? null
+                                                      : Duration(
+                                                          milliseconds:
+                                                              item.durationMs!,
+                                                        ),
+                                                ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: theme
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                          trailing: IconButton(
+                                            tooltip: 'Add to Playlist',
+                                            icon: Icon(
+                                              Icons.playlist_add_rounded,
+                                              color: theme.colorScheme.primary,
+                                            ),
+                                            onPressed: () async {
+                                              final Track saved =
+                                                  await _saveForPlaylist(item);
+                                              if (context.mounted) {
+                                                await showAddToPlaylistSheet(
+                                                  context,
+                                                  ref,
+                                                  tracks: <Track>[saved],
+                                                  cloudType:
+                                                      widget.account.cloudType,
+                                                );
+                                              }
+                                            },
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                            if (!widget.isAlbum && items.isNotEmpty)
+                              SliverToBoxAdapter(
+                                child: _ArtistAlbumReleases(
+                                  items: items,
+                                  account: widget.account,
+                                  artistName: widget.title,
+                                  bottomPadding: bottomTailPadding,
+                                ),
+                              ),
+                          ],
+                        );
+                      },
+                ),
               ),
-            ),
             ),
             if (hasActiveTrack)
               const Positioned(

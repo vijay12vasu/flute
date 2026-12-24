@@ -1182,9 +1182,9 @@ class AggregatedOnlineMusicProvider
     // iTunes, Deezer and MusicBrainz are catalog-only in this app. Their
     // descriptors cannot be resolved without another, unverified search.
     final List<List<OnlineTrackResult>> results = await Future.wait(searches);
-    return results.expand((List<OnlineTrackResult> items) => items).toList(
-      growable: false,
-    );
+    return results
+        .expand((List<OnlineTrackResult> items) => items)
+        .toList(growable: false);
   }
 
   static bool _usesSameResolverEngine(String a, String b) {
@@ -1203,7 +1203,7 @@ class AggregatedOnlineMusicProvider
     required List<OnlineTrackResult> rawCandidates,
     required Duration durationTolerance,
     required Map<String, ({OnlineTrackResult track, TrackMatchEvaluation eval})>
-        matches,
+    matches,
   }) {
     final int maxDiffMs = durationTolerance.inMilliseconds > 0
         ? durationTolerance.inMilliseconds
@@ -1214,7 +1214,8 @@ class AggregatedOnlineMusicProvider
         seed.providerId,
       );
       final bool isExactSameItem =
-          (sameEngine && candidate.encryptedMediaUrl == seed.encryptedMediaUrl) ||
+          (sameEngine &&
+              candidate.encryptedMediaUrl == seed.encryptedMediaUrl) ||
           (candidate.providerId == seed.providerId &&
               candidate.remoteId == seed.remoteId);
       if (isExactSameItem ||
@@ -1314,9 +1315,8 @@ class AggregatedOnlineMusicProvider
           final int aCross = a.track.providerId != seed.providerId ? 0 : 1;
           final int bCross = b.track.providerId != seed.providerId ? 0 : 1;
           if (aCross != bCross) return aCross.compareTo(bCross);
-          final int bySpeed = _providerSpeedRank(
-            a.track.providerId,
-          ).compareTo(_providerSpeedRank(b.track.providerId));
+          final int bySpeed = _providerSpeedRank(a.track.providerId)
+              .compareTo(_providerSpeedRank(b.track.providerId));
           if (bySpeed != 0) return bySpeed;
           return a.track.remoteId.compareTo(b.track.remoteId);
         });

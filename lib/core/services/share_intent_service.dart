@@ -20,7 +20,14 @@ abstract final class ShareIntentParser {
     caseSensitive: false,
   );
   static const Set<String> _audioExtensions = <String>{
-    '.mp3', '.m4a', '.aac', '.ogg', '.opus', '.wav', '.flac', '.mp4',
+    '.mp3',
+    '.m4a',
+    '.aac',
+    '.ogg',
+    '.opus',
+    '.wav',
+    '.flac',
+    '.mp4',
   };
 
   /// Extracts the first URL, removing trailing punctuation, or returns clean
@@ -43,17 +50,23 @@ abstract final class ShareIntentParser {
       return SharedContent(kind: SharedContentKind.searchText, value: text);
     }
 
-    final String host = uri.host.toLowerCase().replaceFirst(RegExp(r'^www\.'), '');
+    final String host = uri.host.toLowerCase().replaceFirst(
+      RegExp(r'^www\.'),
+      '',
+    );
     final List<String> segments = uri.pathSegments
         .map((String segment) => segment.toLowerCase())
         .toList(growable: false);
     final bool spotify = host == 'spotify.com' || host.endsWith('.spotify.com');
-    final bool youtube = host == 'youtube.com' ||
+    final bool youtube =
+        host == 'youtube.com' ||
         host.endsWith('.youtube.com') ||
         host == 'youtu.be';
-    final bool playlist = (spotify && segments.contains('playlist')) ||
-        (youtube && (segments.contains('playlist') ||
-            (segments.isEmpty && uri.queryParameters.containsKey('list'))));
+    final bool playlist =
+        (spotify && segments.contains('playlist')) ||
+        (youtube &&
+            (segments.contains('playlist') ||
+                (segments.isEmpty && uri.queryParameters.containsKey('list'))));
     if (playlist) {
       return SharedContent(kind: SharedContentKind.playlistUrl, value: url);
     }
@@ -61,7 +74,8 @@ abstract final class ShareIntentParser {
     final String path = uri.path.toLowerCase();
     final bool audioUrl = _audioExtensions.any(path.endsWith);
     final bool spotifyTrack = spotify && segments.contains('track');
-    final bool youtubeTrack = youtube &&
+    final bool youtubeTrack =
+        youtube &&
         (host == 'youtu.be' ||
             segments.contains('watch') ||
             segments.contains('shorts') ||

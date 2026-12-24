@@ -558,7 +558,7 @@ void main() {
   });
 
   testWidgets(
-    'Flagship V2 UI: Never-empty Search, Now Playing + -> check button keeping inLibrary=false, Cinematic Lyrics tap-to-seek + manual scroll pause, Top Floating Pill, and AMOLED toggle on 360x640',
+    'Discovery & Lyrics UI: Never-empty Search, Now Playing + -> check button keeping inLibrary=false, Cinematic Lyrics tap-to-seek + manual scroll pause, Top Floating Pill, and AMOLED toggle on 360x640',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1.0;

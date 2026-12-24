@@ -78,18 +78,8 @@ final _belowFoldCatalogProvider = FutureProvider.autoDispose
       }
     });
 
-/// Spotless scrollable Now Playing screen featuring:
-/// - Full-screen blurred album-art mesh backdrop
-/// - Clean top bar (collapse chevron, context + audio output pill, single Queue
-///   icon, and `•••` overflow menu)
-/// - `16px`-rounded Hero artwork with pause breathing scale (`-4%`), horizontal
-///   swipe-to-skip, double-tap heart burst, and swipe-down collapse
-/// - Song title, artist & **`+` → `✓` Add-to-Collection button**
-/// - Zero-lag waveform scrub bar (`onChangeEnd` seek + tabular numerals)
-/// - Clean 5-button transport row (`Shuffle`, `Previous`, `Play/Pause`, `Next`,
-///   `Repeat`)
-/// - Scrollable below-the-fold cards (**Peekable Live Lyrics**, **More from This
-///   Artist**, **Album Tracklist**)
+/// Full-screen Now Playing screen with blurred artwork backdrop, scrub bar,
+/// transport controls, lyrics peek, and below-the-fold discovery rows.
 class NowPlayingScreen extends ConsumerStatefulWidget {
   /// Creates a [NowPlayingScreen].
   const NowPlayingScreen({super.key});
@@ -896,16 +886,14 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                               ),
                                               borderRadius:
                                                   BorderRadius.circular(8),
-                                              onTapDown: (_) => HapticFeedback
-                                                  .selectionClick(),
-                                              onTap: () =>
-                                                  _onArtistSubtitleTap(
-                                                    context,
-                                                    artists: parsedArtists,
-                                                    track: track,
-                                                    activeAccount:
-                                                        activeAccount,
-                                                  ),
+                                              onTapDown: (_) =>
+                                                  HapticFeedback.selectionClick(),
+                                              onTap: () => _onArtistSubtitleTap(
+                                                context,
+                                                artists: parsedArtists,
+                                                track: track,
+                                                activeAccount: activeAccount,
+                                              ),
                                               child: ConstrainedBox(
                                                 constraints:
                                                     const BoxConstraints(
@@ -1279,13 +1267,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                               ),
                               AuroraIconCapsule(
                                 tooltip: 'Repeat Mode',
-                                icon:
-                                    snapshot.repeatMode == FluteRepeatMode.one
+                                icon: snapshot.repeatMode == FluteRepeatMode.one
                                     ? FluteIcons.repeatOnce
                                     : FluteIcons.repeat,
                                 isActive:
-                                    snapshot.repeatMode !=
-                                    FluteRepeatMode.off,
+                                    snapshot.repeatMode != FluteRepeatMode.off,
                                 size: 42,
                                 iconSize: 20,
                                 onPressed: () {
@@ -2271,11 +2257,8 @@ class _NowPlayingScrubberLeaf extends ConsumerWidget {
     return ValueListenableBuilder<double?>(
       valueListenable: scrubPositionMs,
       builder: (BuildContext context, double? scrubMs, _) {
-        final double currentMs =
-            (scrubMs ?? position.inMilliseconds.toDouble()).clamp(
-              0.0,
-              totalMs > 0 ? totalMs : 1.0,
-            );
+        final double currentMs = (scrubMs ?? position.inMilliseconds.toDouble())
+            .clamp(0.0, totalMs > 0 ? totalMs : 1.0);
         final bool isScrubbing = scrubMs != null;
         final double progressFraction = totalMs > 0
             ? (currentMs / totalMs).clamp(0.0, 1.0)

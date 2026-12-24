@@ -69,10 +69,10 @@ class _StubCloudProvider implements CloudStorageProvider {
   @override
   Future<CloudAccountProfile> signIn() async => const CloudAccountProfile(
     providerType: CloudProviderType.googleDrive,
-    accountId: 'acc-v5',
-    email: 'v5@gmail.com',
-    displayName: 'V5 User',
-    rootFolderId: 'root-v5',
+    accountId: 'acc-audio',
+    email: 'audio@flute.test',
+    displayName: 'Audio User',
+    rootFolderId: 'root-audio',
   );
 
   @override
@@ -82,7 +82,7 @@ class _StubCloudProvider implements CloudStorageProvider {
   Future<void> signOut() async {}
 
   @override
-  Future<String> ensureRootFolder() async => 'root-v5';
+  Future<String> ensureRootFolder() async => 'root-audio';
 
   @override
   Future<List<CloudAudioFile>> listAudioFiles() async =>
@@ -321,10 +321,10 @@ class _StubStreamResolver implements StreamSourceResolver {
       null;
 }
 
-class _V5FakeOnlineProvider
+class _AudioPipelineOnlineProvider
     implements ProgressiveOnlineMusicProvider, DiscoverableOnlineMusicProvider {
   @override
-  String get providerId => 'fake_v5';
+  String get providerId => 'fake_online';
 
   @override
   void clearCache() {}
@@ -799,7 +799,8 @@ void main() {
         await player.dispose();
       });
 
-      final _V5FakeOnlineProvider fakeOnline = _V5FakeOnlineProvider();
+      final _AudioPipelineOnlineProvider fakeOnline =
+          _AudioPipelineOnlineProvider();
 
       await tester.pumpWidget(
         ProviderScope(
@@ -1360,14 +1361,14 @@ void main() {
             appDatabaseProvider.overrideWithValue(db),
             cloudProviderRegistryProvider.overrideWithValue(cloudRegistry),
             secureStorageServiceProvider.overrideWithValue(_MemSecureStorage()),
-            onlineMusicProvider.overrideWithValue(_V5FakeOnlineProvider()),
+            onlineMusicProvider.overrideWithValue(
+              _AudioPipelineOnlineProvider(),
+            ),
             audioHandlerProvider.overrideWithValue(handler),
           ],
           child: MaterialApp(
             home: Scaffold(
-              body: FlutePageBackdrop(
-                child: PlaylistsScreen(account: account),
-              ),
+              body: FlutePageBackdrop(child: PlaylistsScreen(account: account)),
             ),
           ),
         ),
@@ -1726,7 +1727,9 @@ void main() {
             appDatabaseProvider.overrideWithValue(db),
             cloudProviderRegistryProvider.overrideWithValue(cloudRegistry),
             secureStorageServiceProvider.overrideWithValue(_MemSecureStorage()),
-            onlineMusicProvider.overrideWithValue(_V5FakeOnlineProvider()),
+            onlineMusicProvider.overrideWithValue(
+              _AudioPipelineOnlineProvider(),
+            ),
             audioHandlerProvider.overrideWithValue(handler),
           ],
           child: MaterialApp(
@@ -1908,7 +1911,7 @@ class _EmptyYouTubeGateway implements YouTubeCatalogGateway {
   }) async => (entries: const <YouTubeCatalogEntry>[], hasMore: false);
 }
 
-class _TasteRadioFakeProvider extends _V5FakeOnlineProvider {
+class _TasteRadioFakeProvider extends _AudioPipelineOnlineProvider {
   final OnlineTrackResult seedTrack = const OnlineTrackResult(
     providerId: OnlineSourceProviders.jiosaavn,
     remoteId: 'aurora-1',
@@ -1961,7 +1964,7 @@ class _TasteRadioFakeProvider extends _V5FakeOnlineProvider {
   }
 }
 
-class _QualityTrackingOnlineProvider extends _V5FakeOnlineProvider {
+class _QualityTrackingOnlineProvider extends _AudioPipelineOnlineProvider {
   _QualityTrackingOnlineProvider({required this.onResolve});
 
   final void Function(String token, AudioQualityMode quality) onResolve;
@@ -1982,7 +1985,7 @@ class _QualityTrackingOnlineProvider extends _V5FakeOnlineProvider {
   }
 }
 
-class _EightHitsOnlineProvider extends _V5FakeOnlineProvider {
+class _EightHitsOnlineProvider extends _AudioPipelineOnlineProvider {
   @override
   Future<OnlineSearchPage> searchSongs(
     String query, {

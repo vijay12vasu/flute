@@ -1518,15 +1518,9 @@ class FluteAudioHandler extends BaseAudioHandler
             track.sourceType == TrackSourceTypes.youtube
             ? OnlineSourceProviders.youtube
             : track.effectiveSourceProvider;
-        final Map<
-          String,
-          ({PlayableTrack track, TrackMatchEvaluation eval})
-        >
+        final Map<String, ({PlayableTrack track, TrackMatchEvaluation eval})>
         verified =
-            <
-              String,
-              ({PlayableTrack track, TrackMatchEvaluation eval})
-            >{};
+            <String, ({PlayableTrack track, TrackMatchEvaluation eval})>{};
         for (final PlayableTrack candidate in found) {
           final String candidateProvider = candidate.effectiveSourceProvider;
           final bool sameEngine =

@@ -761,7 +761,7 @@ abstract final class StrictQueryRelevanceFilter {
       if (rank >= 1000000) return 50;
       if (rank >= 200000) return 20;
       if (rank >= 10000) return -110;
-      // Ultra-low-play homonyms (< 10k plays) sit below mainstream hits.
+      // Low-play homonyms (< 10k plays) sit below mainstream hits.
       return -150;
     }
     // Deezer / catalog rank (0..1,000,000).
@@ -1160,7 +1160,12 @@ abstract final class StrictQueryRelevanceFilter {
         continue;
       }
       final Iterable<String> artistParts = rawArtist
-          .split(RegExp(r'\s*[,&]\s*|\s+(?:feat\.?|ft\.?|with)\s+', caseSensitive: false))
+          .split(
+            RegExp(
+              r'\s*[,&]\s*|\s+(?:feat\.?|ft\.?|with)\s+',
+              caseSensitive: false,
+            ),
+          )
           .map((String s) => s.trim())
           .where((String s) => s.isNotEmpty);
       for (final String part in artistParts) {
@@ -1183,11 +1188,13 @@ abstract final class StrictQueryRelevanceFilter {
     }
 
     if (counts.isNotEmpty) {
-      final List<({String norm, String name, int score})> ranked = counts
-          .entries
-          .map((e) => (norm: e.key, name: e.value.name, score: e.value.score))
-          .toList()
-        ..sort((a, b) => b.score.compareTo(a.score));
+      final List<({String norm, String name, int score})> ranked =
+          counts.entries
+              .map(
+                (e) => (norm: e.key, name: e.value.name, score: e.value.score),
+              )
+              .toList()
+            ..sort((a, b) => b.score.compareTo(a.score));
       final top = ranked.first;
       if (top.norm != normQuery) {
         return top.name;
@@ -1496,8 +1503,7 @@ abstract final class StrictQueryRelevanceFilter {
           break;
         }
       }
-      if ((hasTitleHit || isArtistMatch(query, item)) &&
-          primary.length < 10) {
+      if ((hasTitleHit || isArtistMatch(query, item)) && primary.length < 10) {
         primary.add(item);
       } else {
         related.add(item);

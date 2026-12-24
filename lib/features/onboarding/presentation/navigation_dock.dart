@@ -17,11 +17,7 @@ class NavigationDock extends StatelessWidget {
 
   static const List<({String label, IconData icon, IconData selectedIcon})>
   _tabs = <({String label, IconData icon, IconData selectedIcon})>[
-    (
-      label: 'Home',
-      icon: FluteIcons.home,
-      selectedIcon: FluteIcons.homeFill,
-    ),
+    (label: 'Home', icon: FluteIcons.home, selectedIcon: FluteIcons.homeFill),
     (
       label: 'Search',
       icon: FluteIcons.search,

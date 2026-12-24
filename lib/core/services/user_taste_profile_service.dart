@@ -102,10 +102,8 @@ class UserTasteProfile {
     );
   }
 
-  static String inferLanguage(String text) => TrackLanguageDetector.detect(
-    title: text,
-    fallbackLatinToEnglish: true,
-  );
+  static String inferLanguage(String text) =>
+      TrackLanguageDetector.detect(title: text, fallbackLatinToEnglish: true);
 
   static String inferMood(String text) {
     final String value = text.toLowerCase();

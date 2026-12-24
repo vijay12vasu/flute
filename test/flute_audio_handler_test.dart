@@ -418,69 +418,60 @@ void main() {
     },
   );
 
-  test(
-    'a failed single user-selected song halts without advancing, while multi-track playlists auto-skip dead songs',
-    () async {
-      final PlayableTrack selected = _onlineTrack(9002);
-      final PlayableTrack next = _onlineTrack(9003);
-      player.persistentLoadError = const AudioPlayerError(
-        message: 'Source error',
-      );
+  test('a failed single user-selected song halts without advancing, while multi-track playlists auto-skip dead songs', () async {
+    final PlayableTrack selected = _onlineTrack(9002);
+    final PlayableTrack next = _onlineTrack(9003);
+    player.persistentLoadError = const AudioPlayerError(
+      message: 'Source error',
+    );
 
-      await handler.playTracks(
-        <PlayableTrack>[selected],
-        queueContextId: 'search',
-        isUserSelectedTrack: true,
-      );
+    await handler.playTracks(
+      <PlayableTrack>[selected],
+      queueContextId: 'search',
+      isUserSelectedTrack: true,
+    );
 
-      expect(
-        handler.currentSnapshot.currentTrack?.remoteFileId,
-        selected.remoteFileId,
-      );
-      expect(handler.currentSnapshot.currentIndex, 0);
-      expect(handler.currentSnapshot.activeQueueContextId, 'search');
-      expect(
-        handler.currentSnapshot.processingState,
-        FluteProcessingState.error,
-      );
-      expect(
-        resolver.resolvedFileIds.every(
-          (String id) => id.startsWith(selected.remoteFileId),
-        ),
-        isTrue,
-      );
+    expect(
+      handler.currentSnapshot.currentTrack?.remoteFileId,
+      selected.remoteFileId,
+    );
+    expect(handler.currentSnapshot.currentIndex, 0);
+    expect(handler.currentSnapshot.activeQueueContextId, 'search');
+    expect(handler.currentSnapshot.processingState, FluteProcessingState.error);
+    expect(
+      resolver.resolvedFileIds.every(
+        (String id) => id.startsWith(selected.remoteFileId),
+      ),
+      isTrue,
+    );
 
-      // Multi-track playlist (`queue.length > 1`) skips dead song and plays next.
-      player.persistentLoadError = null;
-      player.loadErrorsByPath['/${selected.remoteFileId}'] =
-          const AudioPlayerError(message: 'Source error');
-      resolver.customTrackStreams[selected.remoteFileId] = () async =>
-          CloudStreamSource(
-            streamUri: Uri.https('example.test', '/${selected.remoteFileId}'),
-          );
-      resolver.customTrackStreams[next.remoteFileId] = () async =>
-          CloudStreamSource(
-            streamUri: Uri.https('example.test', '/${next.remoteFileId}'),
-          );
+    // Multi-track playlist (`queue.length > 1`) skips dead song and plays next.
+    player.persistentLoadError = null;
+    player.loadErrorsByPath['/${selected.remoteFileId}'] =
+        const AudioPlayerError(message: 'Source error');
+    resolver.customTrackStreams[selected.remoteFileId] = () async =>
+        CloudStreamSource(
+          streamUri: Uri.https('example.test', '/${selected.remoteFileId}'),
+        );
+    resolver.customTrackStreams[next.remoteFileId] = () async =>
+        CloudStreamSource(
+          streamUri: Uri.https('example.test', '/${next.remoteFileId}'),
+        );
 
-      await handler.playTracks(
-        <PlayableTrack>[selected, next],
-        queueContextId: 'playlist:42',
-        isUserSelectedTrack: true,
-        seedRelatedRadio: false,
-      );
+    await handler.playTracks(
+      <PlayableTrack>[selected, next],
+      queueContextId: 'playlist:42',
+      isUserSelectedTrack: true,
+      seedRelatedRadio: false,
+    );
 
-      expect(
-        handler.currentSnapshot.currentTrack?.remoteFileId,
-        next.remoteFileId,
-      );
-      expect(handler.currentSnapshot.isPlaying, isTrue);
-      expect(
-        handler.currentSnapshot.noticeMessage,
-        'Skipped unavailable song',
-      );
-    },
-  );
+    expect(
+      handler.currentSnapshot.currentTrack?.remoteFileId,
+      next.remoteFileId,
+    );
+    expect(handler.currentSnapshot.isPlaying, isTrue);
+    expect(handler.currentSnapshot.noticeMessage, 'Skipped unavailable song');
+  });
 
   test(
     'streams online with authenticated headers and never caches locally',
@@ -772,10 +763,7 @@ void main() {
     await Future<void>.delayed(Duration.zero);
 
     expect(player.loadCalls.length, 2);
-    expect(
-      handler.currentSnapshot.processingState,
-      FluteProcessingState.error,
-    );
+    expect(handler.currentSnapshot.processingState, FluteProcessingState.error);
     expect(handler.currentSnapshot.errorMessage, contains('expired'));
   });
 
@@ -1708,7 +1696,9 @@ void main() {
       resolver.customTrackStreams[primary.remoteFileId] = () async =>
           CloudStreamSource(streamUri: Uri.https('example.test', '/primary'));
       resolver.customTrackStreams[labelUpload.remoteFileId] = () async =>
-          CloudStreamSource(streamUri: Uri.https('example.test', '/sony-south'));
+          CloudStreamSource(
+            streamUri: Uri.https('example.test', '/sony-south'),
+          );
       resolver.verifiedFallbacks = <PlayableTrack>[labelUpload];
 
       await handler.playTracks(<PlayableTrack>[
@@ -1721,122 +1711,112 @@ void main() {
     },
   );
 
-  test(
-    'video/lyrical uploads with 15-25s intro/outro pass Tier 2 failover when Tier 1 has no stream',
-    () async {
-      final PlayableTrack primary = _matchTrack(
-        source: 'primary',
-        provider: 'jiosaavn',
-        title: 'Aurora Nights',
-        artist: 'Synth Duo',
-        durationMs: 180000,
-      );
-      final PlayableTrack tier1Dead = _matchTrack(
-        source: 'tier1-dead',
-        provider: 'youtube',
-        title: 'Aurora Nights (Audio)',
-        artist: 'Synth Duo - Topic',
-        durationMs: 181000,
-      );
-      final PlayableTrack tier2Lyrical = _matchTrack(
-        source: 'tier2-lyrical',
-        provider: 'newpipe',
-        title: 'Aurora Nights (Lyrical) [HD] | Synth Duo',
-        artist: 'T-Series',
-        durationMs: 202000, // +22s intro/outro
-      );
-      player.loadErrorsByPath['/primary'] = const AudioPlayerError(
-        code: 404,
-        message: 'HTTP 404',
-      );
-      player.loadErrorsByPath['/tier1-dead'] = const AudioPlayerError(
+  test('video/lyrical uploads with 15-25s intro/outro pass Tier 2 failover when Tier 1 has no stream', () async {
+    final PlayableTrack primary = _matchTrack(
+      source: 'primary',
+      provider: 'jiosaavn',
+      title: 'Aurora Nights',
+      artist: 'Synth Duo',
+      durationMs: 180000,
+    );
+    final PlayableTrack tier1Dead = _matchTrack(
+      source: 'tier1-dead',
+      provider: 'youtube',
+      title: 'Aurora Nights (Audio)',
+      artist: 'Synth Duo - Topic',
+      durationMs: 181000,
+    );
+    final PlayableTrack tier2Lyrical = _matchTrack(
+      source: 'tier2-lyrical',
+      provider: 'newpipe',
+      title: 'Aurora Nights (Lyrical) [HD] | Synth Duo',
+      artist: 'T-Series',
+      durationMs: 202000, // +22s intro/outro
+    );
+    player.loadErrorsByPath['/primary'] = const AudioPlayerError(
+      code: 404,
+      message: 'HTTP 404',
+    );
+    player.loadErrorsByPath['/tier1-dead'] = const AudioPlayerError(
+      code: 403,
+      message: 'HTTP 403',
+    );
+    player.durationsByPath['/tier2-lyrical'] = const Duration(seconds: 202);
+    for (final PlayableTrack track in <PlayableTrack>[
+      primary,
+      tier1Dead,
+      tier2Lyrical,
+    ]) {
+      final String source = track.remoteFileId.split(':').last;
+      resolver.customTrackStreams[track.remoteFileId] = () async =>
+          CloudStreamSource(streamUri: Uri.https('example.test', '/$source'));
+    }
+    resolver.verifiedFallbacks = <PlayableTrack>[tier2Lyrical, tier1Dead];
+
+    await handler.playTracks(<PlayableTrack>[primary], seedRelatedRadio: false);
+
+    expect(player.loadCalls.map((call) => call.uri.path), <String>[
+      '/primary',
+      '/primary',
+      '/tier1-dead',
+      '/tier2-lyrical',
+    ]);
+    expect(handler.currentSnapshot.isPlaying, isTrue);
+    expect(handler.currentSnapshot.currentTrack, primary);
+  });
+
+  test('multi-candidate failover tries up to 6 candidates past 403 and preview URLs until one plays', () async {
+    final PlayableTrack primary = _matchTrack(
+      source: 'primary',
+      provider: 'jiosaavn',
+    );
+    final List<PlayableTrack> candidates = <PlayableTrack>[
+      _matchTrack(source: 'alt1', provider: 'youtube', durationMs: 180000),
+      _matchTrack(source: 'alt2', provider: 'newpipe', durationMs: 181000),
+      _matchTrack(source: 'alt3', provider: 'audius', durationMs: 182000),
+      _matchTrack(source: 'alt4', provider: 'ytmusic', durationMs: 183000),
+      _matchTrack(source: 'alt5', provider: 'youtube', durationMs: 184000),
+      _matchTrack(source: 'alt6', provider: 'newpipe', durationMs: 185000),
+    ];
+    player._duration = const Duration(seconds: 185);
+    player.loadErrorsByPath['/primary'] = const AudioPlayerError(
+      code: 403,
+      message: 'HTTP 403',
+    );
+    resolver.customTrackStreams[primary.remoteFileId] = () async =>
+        CloudStreamSource(streamUri: Uri.https('example.test', '/primary'));
+    // alt1..alt4 fail with 403/Source error, alt5 returns a 30s preview URL, alt6 works.
+    for (int i = 0; i < 4; i++) {
+      final String src = 'alt${i + 1}';
+      resolver.customTrackStreams[candidates[i].remoteFileId] = () async =>
+          CloudStreamSource(streamUri: Uri.https('example.test', '/$src'));
+      player.loadErrorsByPath['/$src'] = const AudioPlayerError(
         code: 403,
         message: 'HTTP 403',
       );
-      player.durationsByPath['/tier2-lyrical'] = const Duration(seconds: 202);
-      for (final PlayableTrack track in <PlayableTrack>[
-        primary,
-        tier1Dead,
-        tier2Lyrical,
-      ]) {
-        final String source = track.remoteFileId.split(':').last;
-        resolver.customTrackStreams[track.remoteFileId] = () async =>
-            CloudStreamSource(streamUri: Uri.https('example.test', '/$source'));
-      }
-      resolver.verifiedFallbacks = <PlayableTrack>[tier2Lyrical, tier1Dead];
-
-      await handler.playTracks(<PlayableTrack>[
-        primary,
-      ], seedRelatedRadio: false);
-
-      expect(player.loadCalls.map((call) => call.uri.path), <String>[
-        '/primary',
-        '/primary',
-        '/tier1-dead',
-        '/tier2-lyrical',
-      ]);
-      expect(handler.currentSnapshot.isPlaying, isTrue);
-      expect(handler.currentSnapshot.currentTrack, primary);
-    },
-  );
-
-  test(
-    'multi-candidate failover tries up to 6 candidates past 403 and preview URLs until one plays',
-    () async {
-      final PlayableTrack primary = _matchTrack(
-        source: 'primary',
-        provider: 'jiosaavn',
-      );
-      final List<PlayableTrack> candidates = <PlayableTrack>[
-        _matchTrack(source: 'alt1', provider: 'youtube', durationMs: 180000),
-        _matchTrack(source: 'alt2', provider: 'newpipe', durationMs: 181000),
-        _matchTrack(source: 'alt3', provider: 'audius', durationMs: 182000),
-        _matchTrack(source: 'alt4', provider: 'ytmusic', durationMs: 183000),
-        _matchTrack(source: 'alt5', provider: 'youtube', durationMs: 184000),
-        _matchTrack(source: 'alt6', provider: 'newpipe', durationMs: 185000),
-      ];
-      player._duration = const Duration(seconds: 185);
-      player.loadErrorsByPath['/primary'] = const AudioPlayerError(
-        code: 403,
-        message: 'HTTP 403',
-      );
-      resolver.customTrackStreams[primary.remoteFileId] = () async =>
-          CloudStreamSource(streamUri: Uri.https('example.test', '/primary'));
-      // alt1..alt4 fail with 403/Source error, alt5 returns a 30s preview URL, alt6 works.
-      for (int i = 0; i < 4; i++) {
-        final String src = 'alt${i + 1}';
-        resolver.customTrackStreams[candidates[i].remoteFileId] = () async =>
-            CloudStreamSource(streamUri: Uri.https('example.test', '/$src'));
-        player.loadErrorsByPath['/$src'] = const AudioPlayerError(
-          code: 403,
-          message: 'HTTP 403',
+    }
+    resolver.customTrackStreams[candidates[4].remoteFileId] = () async =>
+        CloudStreamSource(
+          streamUri: Uri.parse('https://preview.saavncdn.com/clip_preview.mp4'),
         );
-      }
-      resolver.customTrackStreams[candidates[4].remoteFileId] = () async =>
-          CloudStreamSource(
-            streamUri: Uri.parse('https://preview.saavncdn.com/clip_preview.mp4'),
-          );
-      resolver.customTrackStreams[candidates[5].remoteFileId] = () async =>
-          CloudStreamSource(streamUri: Uri.https('example.test', '/alt6'));
-      resolver.verifiedFallbacks = candidates.reversed.toList();
+    resolver.customTrackStreams[candidates[5].remoteFileId] = () async =>
+        CloudStreamSource(streamUri: Uri.https('example.test', '/alt6'));
+    resolver.verifiedFallbacks = candidates.reversed.toList();
 
-      await handler.playTracks(<PlayableTrack>[
-        primary,
-      ], seedRelatedRadio: false);
+    await handler.playTracks(<PlayableTrack>[primary], seedRelatedRadio: false);
 
-      expect(player.loadCalls.last.uri.path, '/alt6');
-      expect(
-        player.loadCalls.any(
-          (call) => call.uri.host.contains('preview.saavncdn.com'),
-        ),
-        isFalse,
-      );
-      expect(handler.currentSnapshot.isPlaying, isTrue);
-      final MediaItem tag = player.loadCalls.last.tag! as MediaItem;
-      expect(tag.title, primary.title);
-      expect(tag.artist, primary.artist);
-    },
-  );
+    expect(player.loadCalls.last.uri.path, '/alt6');
+    expect(
+      player.loadCalls.any(
+        (call) => call.uri.host.contains('preview.saavncdn.com'),
+      ),
+      isFalse,
+    );
+    expect(handler.currentSnapshot.isPlaying, isTrue);
+    final MediaItem tag = player.loadCalls.last.tag! as MediaItem;
+    expect(tag.title, primary.title);
+    expect(tag.artist, primary.artist);
+  });
 
   test(
     'stall timeout steps down bitrate (retryStep 1 & 2) before failover',
@@ -1868,54 +1848,50 @@ void main() {
     },
   );
 
-  test(
-    'same-URL newpipe candidate rescues failing ytmusic track in verified failover',
-    () async {
-      const String sharedWatchUrl = 'https://www.youtube.com/watch?v=jhol1234567';
-      const PlayableTrack ytMusicSeed = PlayableTrack(
-        trackId: 777,
-        cloudType: CloudProviderType.googleDrive,
-        remoteFileId: 'online:ytmusic:jhol1234567',
-        title: 'Jhol',
-        artist: 'Maanu, Annural Khalid',
-        durationMs: 265000,
-        sourceType: TrackSourceTypes.online,
-        sourceProvider: 'ytmusic',
-        sourceUrl: sharedWatchUrl,
-      );
-      const PlayableTrack newPipeRescue = PlayableTrack(
-        trackId: 777,
-        cloudType: CloudProviderType.googleDrive,
-        remoteFileId: 'online:newpipe:jhol_np',
-        title: 'Jhol',
-        artist: 'Maanu, Annural Khalid',
-        durationMs: 265000,
-        sourceType: TrackSourceTypes.online,
-        sourceProvider: 'newpipe',
-        sourceUrl: sharedWatchUrl,
-      );
+  test('same-URL newpipe candidate rescues failing ytmusic track in verified failover', () async {
+    const String sharedWatchUrl = 'https://www.youtube.com/watch?v=jhol1234567';
+    const PlayableTrack ytMusicSeed = PlayableTrack(
+      trackId: 777,
+      cloudType: CloudProviderType.googleDrive,
+      remoteFileId: 'online:ytmusic:jhol1234567',
+      title: 'Jhol',
+      artist: 'Maanu, Annural Khalid',
+      durationMs: 265000,
+      sourceType: TrackSourceTypes.online,
+      sourceProvider: 'ytmusic',
+      sourceUrl: sharedWatchUrl,
+    );
+    const PlayableTrack newPipeRescue = PlayableTrack(
+      trackId: 777,
+      cloudType: CloudProviderType.googleDrive,
+      remoteFileId: 'online:newpipe:jhol_np',
+      title: 'Jhol',
+      artist: 'Maanu, Annural Khalid',
+      durationMs: 265000,
+      sourceType: TrackSourceTypes.online,
+      sourceProvider: 'newpipe',
+      sourceUrl: sharedWatchUrl,
+    );
 
-      resolver.customTrackStreams[ytMusicSeed.remoteFileId] = () async =>
-          throw const OnlineMusicException(
-            'Explode failed',
-            code: 'youtube_stream_error',
-          );
-      resolver.customTrackStreams[newPipeRescue.remoteFileId] = () async =>
-          CloudStreamSource(
-            streamUri: Uri.https('example.test', '/newpipe-jhol'),
-          );
-      player.durationsByPath['/newpipe-jhol'] = const Duration(seconds: 265);
-      resolver.verifiedFallbacks = <PlayableTrack>[newPipeRescue];
+    resolver.customTrackStreams[ytMusicSeed.remoteFileId] = () async =>
+        throw const OnlineMusicException(
+          'Explode failed',
+          code: 'youtube_stream_error',
+        );
+    resolver.customTrackStreams[newPipeRescue.remoteFileId] = () async =>
+        CloudStreamSource(
+          streamUri: Uri.https('example.test', '/newpipe-jhol'),
+        );
+    player.durationsByPath['/newpipe-jhol'] = const Duration(seconds: 265);
+    resolver.verifiedFallbacks = <PlayableTrack>[newPipeRescue];
 
-      await handler.playTracks(
-        <PlayableTrack>[ytMusicSeed],
-        seedRelatedRadio: false,
-      );
+    await handler.playTracks(<PlayableTrack>[
+      ytMusicSeed,
+    ], seedRelatedRadio: false);
 
-      expect(player.loadCalls.last.uri.path, '/newpipe-jhol');
-      expect(handler.currentSnapshot.isPlaying, isTrue);
-    },
-  );
+    expect(player.loadCalls.last.uri.path, '/newpipe-jhol');
+    expect(handler.currentSnapshot.isPlaying, isTrue);
+  });
 }
 
 class _StubStepFailPlayer extends _FakePlayerAdapter {

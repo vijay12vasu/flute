@@ -901,8 +901,10 @@ class LrclibLyricsService {
         ),
       );
       if (validated.hasSynced) {
-        final int? deltaMs = _durationDelta(validated.duration, duration)
-            ?.inMilliseconds;
+        final int? deltaMs = _durationDelta(
+          validated.duration,
+          duration,
+        )?.inMilliseconds;
         final double titleOverlap = _tokenOverlap(title, validated.title);
         if (_isBetterSyncedCandidate(
           best: bestSynced,

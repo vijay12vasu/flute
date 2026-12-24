@@ -53,23 +53,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   static const List<({String label, String query, IconData icon})>
   _moodVibes = <({String label, String query, IconData icon})>[
     (label: 'Chill', query: 'chill lo-fi acoustic', icon: FluteIcons.flower),
-    (
-      label: 'Workout',
-      query: 'workout upbeat pump',
-      icon: FluteIcons.exercise,
-    ),
-    (
-      label: 'Late Night',
-      query: 'late night midnight',
-      icon: FluteIcons.moon,
-    ),
+    (label: 'Workout', query: 'workout upbeat pump', icon: FluteIcons.exercise),
+    (label: 'Late Night', query: 'late night midnight', icon: FluteIcons.moon),
     (label: 'Melody', query: 'romantic melody', icon: FluteIcons.musicNote),
     (label: 'Party', query: 'party dance hits', icon: FluteIcons.celebrate),
-    (
-      label: 'Focus',
-      query: 'focus instrumental',
-      icon: FluteIcons.headphones,
-    ),
+    (label: 'Focus', query: 'focus instrumental', icon: FluteIcons.headphones),
   ];
 
   final ScrollController _scrollController = ScrollController();

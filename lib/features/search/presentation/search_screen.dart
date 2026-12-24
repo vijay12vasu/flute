@@ -31,11 +31,10 @@ import 'artist_album_screen.dart';
 import 'paste_link_dialog.dart';
 import 'search_providers.dart';
 
-/// Flagship OLED matte Global Search tab.
+/// Global Search screen.
 ///
-/// Completely hides catalog provider internals and ranks original studio
-/// tracks ahead of remixes/slowed/covers. Surfaces **Top Result**, **Songs**,
-/// **Artists**, and **Albums** plus Artist/Album drill-down views.
+/// Hides provider names and ranks studio tracks ahead of remixes, slowed
+/// edits, and covers across Top Result, Songs, Artists, and Albums.
 class SearchScreen extends ConsumerStatefulWidget {
   /// Creates a [SearchScreen].
   const SearchScreen({
@@ -1518,11 +1517,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         searchState.artists.isNotEmpty
         ? searchState.artists
               .map(
-                (OnlineArtistHighlight a) => (
-                  name: a.name,
-                  id: a.artistId,
-                  art: a.artworkUrl,
-                ),
+                (OnlineArtistHighlight a) =>
+                    (name: a.name, id: a.artistId, art: a.artworkUrl),
               )
               .toList(growable: false)
         : _extractDistinctArtists(effectiveHighlightSource);

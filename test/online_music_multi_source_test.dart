@@ -620,8 +620,7 @@ void main() {
       artist: 'Arijit Singh',
       album: 'Brahmastra',
       durationMs: 268000,
-      candidateTitle:
-          'Kesariya (Official Video) (Lyrical) (Full Song) [HD] | Arijit Singh feat. Pritam',
+      candidateTitle: 'Kesariya (Official Video) (Lyrical) (Full Song) [HD] | Arijit Singh feat. Pritam',
       candidateArtist: 'Sony Music India',
       candidateDurationMs: 274000, // +6s within Tier 1 ±12s
     );
@@ -634,7 +633,8 @@ void main() {
       artist: 'Anirudh Ravichander',
       album: 'Beast',
       durationMs: 280000,
-      candidateTitle: 'Arabic Kuthu - Full Video Song | Beast | Thalapathy Vijay',
+      candidateTitle:
+          'Arabic Kuthu - Full Video Song | Beast | Thalapathy Vijay',
       candidateArtist: 'Sun TV',
       candidateDurationMs: 302000, // +22s within Tier 2 ±35s
     );
@@ -906,163 +906,154 @@ void main() {
     expect(bridged.streamUri.toString(), 'https://np.example/audio.m4a');
   });
 
-  test(
-    'typo-tolerant artist search retains official songs with zero title overlap and preserves 3-tier order',
-    () {
-      const List<OnlineTrackResult> catalog = <OnlineTrackResult>[
-        OnlineTrackResult(
-          providerId: OnlineSourceProviders.youtube,
-          remoteId: 'rmx-1',
-          title: 'Kesariya (Slowed + Reverb)',
-          artist: 'LoFi Fan Edits',
-          durationMs: 245000,
-          encryptedMediaUrl: 'https://www.youtube.com/watch?v=rmx1',
-        ),
-        OnlineTrackResult(
-          providerId: OnlineSourceProviders.jiosaavn,
-          remoteId: 'j-tum',
-          title: 'Tum Hi Ho',
-          artist: 'Arijit Singh',
-          album: 'Aashiqui 2',
-          durationMs: 262000,
-          popularityRank: 120000000,
-          encryptedMediaUrl: 'enc-tum',
-        ),
-        OnlineTrackResult(
-          providerId: OnlineSourceProviders.jiosaavn,
-          remoteId: 'j-hukum',
-          title: 'Hukum',
-          artist: 'Anirudh Ravichander',
-          album: 'Jailer',
-          durationMs: 207000,
-          popularityRank: 95000000,
-          encryptedMediaUrl: 'enc-hukum',
-        ),
-        OnlineTrackResult(
-          providerId: OnlineSourceProviders.jiosaavn,
-          remoteId: 'j-shape',
-          title: 'Shape of You',
-          artist: 'Ed Sheeran',
-          album: 'Divide',
-          durationMs: 234000,
-          popularityRank: 150000000,
-          encryptedMediaUrl: 'enc-shape',
-        ),
-        OnlineTrackResult(
-          providerId: OnlineSourceProviders.jiosaavn,
-          remoteId: 'j-badguy',
-          title: 'Bad Guy',
-          artist: 'Billie Eilish',
-          album: 'When We All Fall Asleep',
-          durationMs: 194000,
-          popularityRank: 110000000,
-          encryptedMediaUrl: 'enc-badguy',
-        ),
-      ];
+  test('typo-tolerant artist search retains official songs with zero title overlap and preserves 3-tier order', () {
+    const List<OnlineTrackResult> catalog = <OnlineTrackResult>[
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.youtube,
+        remoteId: 'rmx-1',
+        title: 'Kesariya (Slowed + Reverb)',
+        artist: 'LoFi Fan Edits',
+        durationMs: 245000,
+        encryptedMediaUrl: 'https://www.youtube.com/watch?v=rmx1',
+      ),
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.jiosaavn,
+        remoteId: 'j-tum',
+        title: 'Tum Hi Ho',
+        artist: 'Arijit Singh',
+        album: 'Aashiqui 2',
+        durationMs: 262000,
+        popularityRank: 120000000,
+        encryptedMediaUrl: 'enc-tum',
+      ),
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.jiosaavn,
+        remoteId: 'j-hukum',
+        title: 'Hukum',
+        artist: 'Anirudh Ravichander',
+        album: 'Jailer',
+        durationMs: 207000,
+        popularityRank: 95000000,
+        encryptedMediaUrl: 'enc-hukum',
+      ),
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.jiosaavn,
+        remoteId: 'j-shape',
+        title: 'Shape of You',
+        artist: 'Ed Sheeran',
+        album: 'Divide',
+        durationMs: 234000,
+        popularityRank: 150000000,
+        encryptedMediaUrl: 'enc-shape',
+      ),
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.jiosaavn,
+        remoteId: 'j-badguy',
+        title: 'Bad Guy',
+        artist: 'Billie Eilish',
+        album: 'When We All Fall Asleep',
+        durationMs: 194000,
+        popularityRank: 110000000,
+        encryptedMediaUrl: 'enc-badguy',
+      ),
+    ];
 
-      // 1-edit ("arjit"), collapsed ("arijiit"), and artist hits with 0 title words:
-      for (final String q in <String>['arjit singh', 'arijiit singh']) {
-        final List<OnlineTrackResult> ranked =
-            StrictQueryRelevanceFilter.filterMergeAndRank(q, catalog);
-        expect(ranked.map((t) => t.title), contains('Tum Hi Ho'));
-        final part = StrictQueryRelevanceFilter.partitionByTier(q, ranked);
-        expect(part.topResult?.title, 'Tum Hi Ho');
-        expect(part.hasTier1TopResult, isTrue);
-      }
+    // 1-edit ("arjit"), collapsed ("arijiit"), and artist hits with 0 title words:
+    for (final String q in <String>['arjit singh', 'arijiit singh']) {
+      final List<OnlineTrackResult> ranked =
+          StrictQueryRelevanceFilter.filterMergeAndRank(q, catalog);
+      expect(ranked.map((t) => t.title), contains('Tum Hi Ho'));
+      final part = StrictQueryRelevanceFilter.partitionByTier(q, ranked);
+      expect(part.topResult?.title, 'Tum Hi Ho');
+      expect(part.hasTier1TopResult, isTrue);
+    }
 
-      // Prefix ("anirud"), 2-edit 7+ token ("ed sheren"), 1-edit ("elish"):
-      expect(
-        StrictQueryRelevanceFilter.filterMergeAndRank(
-          'anirud',
-          catalog,
-        ).map((t) => t.title),
-        contains('Hukum'),
-      );
-      expect(
-        StrictQueryRelevanceFilter.filterMergeAndRank(
-          'ed sheren',
-          catalog,
-        ).map((t) => t.title),
-        contains('Shape of You'),
-      );
-      expect(
-        StrictQueryRelevanceFilter.filterMergeAndRank(
-          'elish',
-          catalog,
-        ).map((t) => t.title),
-        contains('Bad Guy'),
-      );
-    },
-  );
+    // Prefix ("anirud"), 2-edit 7+ token ("ed sheren"), 1-edit ("elish"):
+    expect(
+      StrictQueryRelevanceFilter.filterMergeAndRank(
+        'anirud',
+        catalog,
+      ).map((t) => t.title),
+      contains('Hukum'),
+    );
+    expect(
+      StrictQueryRelevanceFilter.filterMergeAndRank(
+        'ed sheren',
+        catalog,
+      ).map((t) => t.title),
+      contains('Shape of You'),
+    );
+    expect(
+      StrictQueryRelevanceFilter.filterMergeAndRank(
+        'elish',
+        catalog,
+      ).map((t) => t.title),
+      contains('Bad Guy'),
+    );
+  });
 
-  test(
-    'AggregatedOnlineMusicProvider expands canonical artist top songs on misspelled artist query',
-    () async {
-      final _RoutingJioSaavn jio = _RoutingJioSaavn(
-        onSearch: (String q) {
-          if (q.toLowerCase() == 'arjit singh') {
-            return const <OnlineTrackResult>[
-              OnlineTrackResult(
-                providerId: OnlineSourceProviders.jiosaavn,
-                remoteId: 'j-sparse',
-                title: 'Tum Hi Ho',
-                artist: 'Arijit Singh',
-                album: 'Aashiqui 2',
-                durationMs: 262000,
-                popularityRank: 120000000,
-                encryptedMediaUrl: 'enc-tum',
-              ),
-            ];
-          }
-          if (q.toLowerCase().contains('arijit singh')) {
-            return const <OnlineTrackResult>[
-              OnlineTrackResult(
-                providerId: OnlineSourceProviders.jiosaavn,
-                remoteId: 'j-kesariya',
-                title: 'Kesariya',
-                artist: 'Arijit Singh',
-                album: 'Brahmastra',
-                durationMs: 268000,
-                popularityRank: 215000000,
-                encryptedMediaUrl: 'enc-kesariya',
-              ),
-              OnlineTrackResult(
-                providerId: OnlineSourceProviders.jiosaavn,
-                remoteId: 'j-channa',
-                title: 'Channa Mereya',
-                artist: 'Arijit Singh',
-                album: 'Ae Dil Hai Mushkil',
-                durationMs: 289000,
-                popularityRank: 160000000,
-                encryptedMediaUrl: 'enc-channa',
-              ),
-            ];
-          }
-          return const <OnlineTrackResult>[];
-        },
-      );
-      final AggregatedOnlineMusicProvider aggregated =
-          AggregatedOnlineMusicProvider(
-            jioSaavnProvider: jio,
-            youTubeProvider: YouTubeOnlineMusicProvider(
-              gateway: _FakeYouTubeCatalogGateway(),
-              streamResolver: _StubFailYouTubeResolver(),
+  test('AggregatedOnlineMusicProvider expands canonical artist top songs on misspelled artist query', () async {
+    final _RoutingJioSaavn jio = _RoutingJioSaavn(
+      onSearch: (String q) {
+        if (q.toLowerCase() == 'arjit singh') {
+          return const <OnlineTrackResult>[
+            OnlineTrackResult(
+              providerId: OnlineSourceProviders.jiosaavn,
+              remoteId: 'j-sparse',
+              title: 'Tum Hi Ho',
+              artist: 'Arijit Singh',
+              album: 'Aashiqui 2',
+              durationMs: 262000,
+              popularityRank: 120000000,
+              encryptedMediaUrl: 'enc-tum',
             ),
-          );
+          ];
+        }
+        if (q.toLowerCase().contains('arijit singh')) {
+          return const <OnlineTrackResult>[
+            OnlineTrackResult(
+              providerId: OnlineSourceProviders.jiosaavn,
+              remoteId: 'j-kesariya',
+              title: 'Kesariya',
+              artist: 'Arijit Singh',
+              album: 'Brahmastra',
+              durationMs: 268000,
+              popularityRank: 215000000,
+              encryptedMediaUrl: 'enc-kesariya',
+            ),
+            OnlineTrackResult(
+              providerId: OnlineSourceProviders.jiosaavn,
+              remoteId: 'j-channa',
+              title: 'Channa Mereya',
+              artist: 'Arijit Singh',
+              album: 'Ae Dil Hai Mushkil',
+              durationMs: 289000,
+              popularityRank: 160000000,
+              encryptedMediaUrl: 'enc-channa',
+            ),
+          ];
+        }
+        return const <OnlineTrackResult>[];
+      },
+    );
+    final AggregatedOnlineMusicProvider aggregated =
+        AggregatedOnlineMusicProvider(
+          jioSaavnProvider: jio,
+          youTubeProvider: YouTubeOnlineMusicProvider(
+            gateway: _FakeYouTubeCatalogGateway(),
+            streamResolver: _StubFailYouTubeResolver(),
+          ),
+        );
 
-      final OnlineSearchPage page = await aggregated.searchSongs('arjit singh');
-      expect(page.correctedQuery, 'Arijit Singh');
-      expect(
-        page.items.map((t) => t.title),
-        containsAll(<String>['Tum Hi Ho', 'Kesariya', 'Channa Mereya']),
-      );
-      expect(page.artists.first.name, 'Arijit Singh');
-      expect(
-        jio.queries.any((String q) => q == 'Arijit Singh'),
-        isTrue,
-      );
-    },
-  );
+    final OnlineSearchPage page = await aggregated.searchSongs('arjit singh');
+    expect(page.correctedQuery, 'Arijit Singh');
+    expect(
+      page.items.map((t) => t.title),
+      containsAll(<String>['Tum Hi Ho', 'Kesariya', 'Channa Mereya']),
+    );
+    expect(page.artists.first.name, 'Arijit Singh');
+    expect(jio.queries.any((String q) => q == 'Arijit Singh'), isTrue);
+  });
 }
 
 class _RoutingJioSaavn extends _FakeJioSaavn {

@@ -322,9 +322,7 @@ class _ConnectedMainShellState extends ConsumerState<ConnectedMainShell>
       }
     });
     // Sync track & play-state updates cleanly to the background Floating Island.
-    ref.listen<
-      ({String? remoteId, bool isPlaying, FluteProcessingState proc})
-    >(
+    ref.listen<({String? remoteId, bool isPlaying, FluteProcessingState proc})>(
       playbackControllerProvider.select(
         (s) => (
           remoteId: s.currentTrack?.remoteFileId,

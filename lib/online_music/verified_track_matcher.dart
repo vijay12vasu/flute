@@ -413,10 +413,10 @@ abstract final class VerifiedTrackMatcher {
     final bool albumVerified =
         origAlbumNorm.isNotEmpty &&
         origAlbumNorm != origPrimary &&
-        _containsAllTokens(
-          <String>{..._tokenize(candWhole), ..._tokenize(candAlbumNorm)},
-          _tokenize(origAlbumNorm),
-        );
+        _containsAllTokens(<String>{
+          ..._tokenize(candWhole),
+          ..._tokenize(candAlbumNorm),
+        }, _tokenize(origAlbumNorm));
     final bool tier2Authorized = hasRequestedArtist
         ? (broadArtistMatch || (isOfficialChannel && albumVerified))
         : (isOfficialChannel || albumVerified);
@@ -528,16 +528,14 @@ abstract final class VerifiedTrackMatcher {
       ..._tokenize(candAlbumNorm),
     };
     for (final String orig in origCredits) {
-      final List<String> tokens = _tokenize(
-        orig,
-      ).where((String t) => !_artistNoiseWords.contains(t)).toList();
+      final List<String> tokens = _tokenize(orig)
+          .where((String t) => !_artistNoiseWords.contains(t))
+          .toList();
       if (tokens.isEmpty) continue;
       final bool hasSignificantToken = tokens.any(
         (String t) =>
             (t.length >= 4 && haystackTokens.contains(t)) ||
-            (tokens.length == 1 &&
-                t.length >= 2 &&
-                haystackTokens.contains(t)),
+            (tokens.length == 1 && t.length >= 2 && haystackTokens.contains(t)),
       );
       if (hasSignificantToken) {
         return true;
@@ -597,10 +595,7 @@ abstract final class VerifiedTrackMatcher {
     if (requiredTokens.isEmpty) return false;
 
     final Set<String> origTokenSet = origAllTokens.toSet();
-    final Iterable<String> candidates = <String>[
-      ...candSegments,
-      candWhole,
-    ];
+    final Iterable<String> candidates = <String>[...candSegments, candWhole];
     for (final String seg in candidates) {
       final List<String> segTokens = _tokenize(seg);
       final Set<String> segTokenSet = segTokens.toSet();

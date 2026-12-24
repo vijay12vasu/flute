@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 RES = ROOT / "android" / "app" / "src" / "main" / "res"
 MASTER = ROOT / "assets" / "branding" / "flute_icon_1024.png"
 MARK = ROOT / "assets" / "branding" / "flute_mark.png"

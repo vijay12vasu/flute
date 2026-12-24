@@ -741,10 +741,22 @@ void main() {
       final Finder dock = find.byKey(
         const ValueKey<String>('flute_navigation_dock'),
       );
-      expect(find.descendant(of: dock, matching: find.text('Home')), findsOneWidget);
-      expect(find.descendant(of: dock, matching: find.text('Search')), findsOneWidget);
-      expect(find.descendant(of: dock, matching: find.text('Library')), findsNothing);
-      expect(find.descendant(of: dock, matching: find.text('Playlists')), findsOneWidget);
+      expect(
+        find.descendant(of: dock, matching: find.text('Home')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dock, matching: find.text('Search')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dock, matching: find.text('Library')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: dock, matching: find.text('Playlists')),
+        findsOneWidget,
+      );
 
       // 2. Global Search hides source filters & badges, opens Artist View
       await tester.tap(

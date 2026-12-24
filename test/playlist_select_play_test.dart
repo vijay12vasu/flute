@@ -674,10 +674,7 @@ void main() {
           audioHandlerProvider.overrideWithValue(handler),
         ],
         child: MaterialApp(
-          home: PlaylistDetailScreen(
-            playlistId: playlist.id,
-            account: account,
-          ),
+          home: PlaylistDetailScreen(playlistId: playlist.id, account: account),
         ),
       );
 
@@ -695,23 +692,20 @@ void main() {
         trackRemoteFileId: t3.remoteFileId,
         positionMs: 54000,
       );
-      await handler.playTracks(
-        <PlayableTrack>[
-          const PlayableTrack(
-            trackId: -501,
-            cloudType: CloudProviderType.googleDrive,
-            remoteFileId: 'search-other',
-            title: 'Other Search Song',
-            artist: 'Other Artist',
-            durationMs: 200000,
-            mimeType: 'audio/mp4',
-            sourceType: TrackSourceTypes.online,
-            sourceProvider: OnlineSourceProviders.jiosaavn,
-            sourceUrl: 'enc-other',
-          ),
-        ],
-        queueContextId: 'search',
-      );
+      await handler.playTracks(<PlayableTrack>[
+        const PlayableTrack(
+          trackId: -501,
+          cloudType: CloudProviderType.googleDrive,
+          remoteFileId: 'search-other',
+          title: 'Other Search Song',
+          artist: 'Other Artist',
+          durationMs: 200000,
+          mimeType: 'audio/mp4',
+          sourceType: TrackSourceTypes.online,
+          sourceProvider: OnlineSourceProviders.jiosaavn,
+          sourceUrl: 'enc-other',
+        ),
+      ], queueContextId: 'search');
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
 
@@ -724,7 +718,10 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
       expect(queueManager.currentTrack?.title, 'Third Horizon');
-      expect(player.lastLoadedUri.toString(), 'https://aac.saavncdn.com/enc-3_96.mp4');
+      expect(
+        player.lastLoadedUri.toString(),
+        'https://aac.saavncdn.com/enc-3_96.mp4',
+      );
       expect(player.lastInitialPosition, const Duration(milliseconds: 54000));
       expect(find.text('Pause'), findsOneWidget);
 
@@ -732,15 +729,19 @@ void main() {
       await tester.tap(find.byTooltip('Search Playlist'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
-      expect(find.widgetWithText(TextField, 'Find in Road Trip...'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextField, 'Find in Road Trip...'),
+        findsOneWidget,
+      );
       expect(find.text('Cancel'), findsOneWidget);
 
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
 
-      final double miniPlayerTopY =
-          tester.getTopLeft(find.byType(MiniPlayerBar)).dy;
+      final double miniPlayerTopY = tester
+          .getTopLeft(find.byType(MiniPlayerBar))
+          .dy;
       expect(miniPlayerTopY, greaterThan(480.0));
 
       await tester.enterText(
@@ -765,6 +766,7 @@ void main() {
 }
 
 extension on CommonFinders {
-  Finder textAnyOf(List<String> labels) =>
-      find.byWidgetPredicate((Widget w) => w is Text && labels.contains(w.data));
+  Finder textAnyOf(List<String> labels) => find.byWidgetPredicate(
+    (Widget w) => w is Text && labels.contains(w.data),
+  );
 }

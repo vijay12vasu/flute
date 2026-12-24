@@ -4,17 +4,17 @@
 - Updated the empty Search screen layout so **Recent played** appears above **Trending now**, collapsing cleanly without blank space when recent history is empty
 
 ## v1.0.2 (2026-12-23)
-- Streamlined navigation to the 3-tab dock (`Home`, `Search`, `Playlists`), removing the unused Library tab and MP3 upload UI while updating Paste Link and Share → Flute actions
-- Added typo-tolerant artist/author search with automatic canonical top-songs expansion
-- Improved actual-duration lyrics auto-sync with persistent per-song `-0.5s` / `+0.5s` sync nudge controls
-- Made the artist/author name tappable on Now Playing (`ArtistAlbumScreen` for single artist, picker sheet for multiple artists, docked `MiniPlayerBar` on the artist page)
-- Boosted drag, scrub, and scroll responsiveness (removed live `BackdropFilter` from `NavigationDock` / `AuroraLiquidGlassOverlay`, enabled `DragStartBehavior.down` gestures, isolated `_NowPlayingScrubberLeaf`, and switched artist tracks to `SliverFixedExtentList`)
+- Simplified navigation to a 3-tab dock (`Home`, `Search`, `Playlists`), removed the unused Library tab and MP3 upload UI, and updated Paste Link / Share → Flute actions
+- Added typo-tolerant artist/author search with canonical top-songs expansion
+- Improved actual-duration lyrics auto-sync and saved per-song `-0.5s` / `+0.5s` sync offset controls
+- Made the artist/author name tappable on Now Playing (`ArtistAlbumScreen` for single artist, picker sheet for multi-artist, docked `MiniPlayerBar` on the artist page)
+- Improved drag, scrub, and scroll responsiveness by removing live `BackdropFilter` blur on the dock overlay, enabling `DragStartBehavior.down` gestures, isolating `_NowPlayingScrubberLeaf`, and switching artist tracks to `SliverFixedExtentList`
 
 ## v1.0.1 (2026-12-23)
-- Replaced launcher icon, splash logo, and in-app brand mark with the minimalist 5-bar symmetrical diamond soundwave emblem (`#FFFFFF` on `#000000`)
+- Updated launcher icon, splash logo, and in-app mark to the 5-bar diamond soundwave emblem
 
 ## v1.0.0 (2026-12-22)
-- Full monochrome rebrand (`com.flute.app`) with custom adaptive icon and updated notifications/widgets
-- Locked Google Drive music vault (`Flute Music`) with automatic cross-device library, favorites, and playlist sync
-- Multi-source online search & playback with verified `NewPipe` ↔ `YouTube` ↔ `JioSaavn` failover and fast stream startup
-- Synced lyrics, hardware equalizer, sleep timer, and background/lock-screen controls
+- Initial Flute (`com.flute.app`) release with adaptive icon and notification controls
+- Google Drive `Flute Music` folder isolation (`drive.file`) with cross-device library, favorites, and playlist sync
+- Online search and playback failover across `JioSaavn`, `YouTube`, and `NewPipe`
+- Synced lyrics, sleep timer, and background/lock-screen playback controls

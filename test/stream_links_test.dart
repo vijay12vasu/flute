@@ -38,7 +38,7 @@ class _OnlineConnectivity implements ConnectivityService {
   Stream<bool> get onStatusChanged => const Stream<bool>.empty();
 }
 
-class _Phase7CloudProvider implements CloudStorageProvider {
+class _StreamLinksCloudProvider implements CloudStorageProvider {
   final Map<String, String> metadataFiles = <String, String>{};
   final Map<String, String> renamed = <String, String>{};
   final List<String> deletedIds = <String>[];
@@ -371,7 +371,8 @@ class _StubOnlineMusic implements OnlineMusicProvider {
     String? sourceProvider,
     int retryStep = 0,
     bool forceRefresh = false,
-  }) async => ResolvedAudioStream(streamUri: Uri.parse('https://example.com/a.mp4'));
+  }) async =>
+      ResolvedAudioStream(streamUri: Uri.parse('https://example.com/a.mp4'));
   @override
   Future<OnlineSearchPage> searchSongs(
     String query, {
@@ -379,11 +380,11 @@ class _StubOnlineMusic implements OnlineMusicProvider {
     int limit = 30,
     OnlineSearchSourceFilter sourceFilter = OnlineSearchSourceFilter.all,
   }) async => const OnlineSearchPage(
-        items: <OnlineTrackResult>[],
-        page: 1,
-        hasMore: false,
-        total: 0,
-      );
+    items: <OnlineTrackResult>[],
+    page: 1,
+    hasMore: false,
+    total: 0,
+  );
 }
 
 void main() {
@@ -402,7 +403,7 @@ void main() {
         await tester.runAsync(db.close);
       });
 
-      final _Phase7CloudProvider cloud = _Phase7CloudProvider();
+      final _StreamLinksCloudProvider cloud = _StreamLinksCloudProvider();
       final CloudProviderRegistry cloudRegistry = CloudProviderRegistry(
         <CloudStorageProvider>[cloud],
       );
@@ -514,10 +515,15 @@ void main() {
 
       await tester.tap(find.text('Favorite'));
       await tester.pumpAndSettle();
-      final List<Track> favorites = await tester.runAsync(
-        () => libRepo.watchFavoriteTracks(account.id).first,
-      ) ?? const <Track>[];
-      expect(favorites.map((Track t) => t.title), contains('Aurora Synth Live'));
+      final List<Track> favorites =
+          await tester.runAsync(
+            () => libRepo.watchFavoriteTracks(account.id).first,
+          ) ??
+          const <Track>[];
+      expect(
+        favorites.map((Track t) => t.title),
+        contains('Aurora Synth Live'),
+      );
       expect(cloud.renamed, isEmpty);
       expect(cloud.deletedIds, isEmpty);
       expect(tester.takeException(), isNull);

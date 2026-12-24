@@ -325,104 +325,98 @@ void main() {
     expect(result.syncedLines.single.text, 'Closer version line');
   });
 
-  test(
-    'strictly picks closer synced candidate within ±3s over earlier farther list entries',
-    () async {
-      final MockClient mockHttp = MockClient((http.Request request) async {
-        if (request.url.host == 'lrclib.net' && request.url.path == '/api/get') {
-          return http.Response('Not found', 404);
-        }
-        if (request.url.host == 'lrclib.net' &&
-            request.url.path == '/api/search') {
-          return http.Response(
-            jsonEncode(<Object?>[
-              <String, Object?>{
-                'trackName': 'Pasoori',
-                'artistName': 'Ali Sethi',
-                'duration': 224, // +4s off, earlier in list + full overlap
-                'syncedLyrics': '[00:05.00]Off by 4s line',
-              },
-              <String, Object?>{
-                'trackName': 'Pasoori',
-                'artistName': 'Ali Sethi & Shae Gill',
-                'duration': 220, // exact 0s match within ±3s
-                'syncedLyrics': '[00:05.00]Exact synced line',
-              },
-            ]),
-            200,
-          );
-        }
+  test('strictly picks closer synced candidate within ±3s over earlier farther list entries', () async {
+    final MockClient mockHttp = MockClient((http.Request request) async {
+      if (request.url.host == 'lrclib.net' && request.url.path == '/api/get') {
         return http.Response('Not found', 404);
-      });
-      final LrclibLyricsService service = LrclibLyricsService(
-        httpClientFactory: () => mockHttp,
-      );
+      }
+      if (request.url.host == 'lrclib.net' &&
+          request.url.path == '/api/search') {
+        return http.Response(
+          jsonEncode(<Object?>[
+            <String, Object?>{
+              'trackName': 'Pasoori',
+              'artistName': 'Ali Sethi',
+              'duration': 224, // +4s off, earlier in list + full overlap
+              'syncedLyrics': '[00:05.00]Off by 4s line',
+            },
+            <String, Object?>{
+              'trackName': 'Pasoori',
+              'artistName': 'Ali Sethi & Shae Gill',
+              'duration': 220, // exact 0s match within ±3s
+              'syncedLyrics': '[00:05.00]Exact synced line',
+            },
+          ]),
+          200,
+        );
+      }
+      return http.Response('Not found', 404);
+    });
+    final LrclibLyricsService service = LrclibLyricsService(
+      httpClientFactory: () => mockHttp,
+    );
 
-      final TrackLyricsResult result = await service.fetchLyrics(
-        title: 'Pasoori',
-        artist: 'Ali Sethi',
-        duration: const Duration(seconds: 220),
-      );
+    final TrackLyricsResult result = await service.fetchLyrics(
+      title: 'Pasoori',
+      artist: 'Ali Sethi',
+      duration: const Duration(seconds: 220),
+    );
 
-      expect(result.hasSynced, isTrue);
-      expect(result.syncedLines.single.text, 'Exact synced line');
-    },
-  );
+    expect(result.hasSynced, isTrue);
+    expect(result.syncedLines.single.text, 'Exact synced line');
+  });
 
-  test(
-    'resolveEffectiveLyricsDurationMs refreshes when metadata is missing or differs by >2s',
-    () {
-      const PlayableTrack zeroMetaTrack = PlayableTrack(
-        trackId: 1,
-        cloudType: CloudProviderType.googleDrive,
-        remoteFileId: 'online:yt:abc',
-        title: 'Starboy',
-        artist: 'The Weeknd',
-        durationMs: 0,
-      );
-      expect(
-        resolveEffectiveLyricsDurationMs(
-          track: zeroMetaTrack,
-          loadedDuration: null,
-          isCurrentTrack: true,
-        ),
-        isNull,
-      );
-      expect(
-        resolveEffectiveLyricsDurationMs(
-          track: zeroMetaTrack,
-          loadedDuration: const Duration(milliseconds: 230400),
-          isCurrentTrack: true,
-        ),
-        230000,
-      );
+  test('resolveEffectiveLyricsDurationMs refreshes when metadata is missing or differs by >2s', () {
+    const PlayableTrack zeroMetaTrack = PlayableTrack(
+      trackId: 1,
+      cloudType: CloudProviderType.googleDrive,
+      remoteFileId: 'online:yt:abc',
+      title: 'Starboy',
+      artist: 'The Weeknd',
+      durationMs: 0,
+    );
+    expect(
+      resolveEffectiveLyricsDurationMs(
+        track: zeroMetaTrack,
+        loadedDuration: null,
+        isCurrentTrack: true,
+      ),
+      isNull,
+    );
+    expect(
+      resolveEffectiveLyricsDurationMs(
+        track: zeroMetaTrack,
+        loadedDuration: const Duration(milliseconds: 230400),
+        isCurrentTrack: true,
+      ),
+      230000,
+    );
 
-      const PlayableTrack staleMetaTrack = PlayableTrack(
-        trackId: 2,
-        cloudType: CloudProviderType.googleDrive,
-        remoteFileId: 'online:yt:def',
-        title: 'Starboy',
-        artist: 'The Weeknd',
-        durationMs: 210000,
-      );
-      expect(
-        resolveEffectiveLyricsDurationMs(
-          track: staleMetaTrack,
-          loadedDuration: const Duration(milliseconds: 211200),
-          isCurrentTrack: true,
-        ),
-        210000,
-      );
-      expect(
-        resolveEffectiveLyricsDurationMs(
-          track: staleMetaTrack,
-          loadedDuration: const Duration(milliseconds: 225400),
-          isCurrentTrack: true,
-        ),
-        225000,
-      );
-    },
-  );
+    const PlayableTrack staleMetaTrack = PlayableTrack(
+      trackId: 2,
+      cloudType: CloudProviderType.googleDrive,
+      remoteFileId: 'online:yt:def',
+      title: 'Starboy',
+      artist: 'The Weeknd',
+      durationMs: 210000,
+    );
+    expect(
+      resolveEffectiveLyricsDurationMs(
+        track: staleMetaTrack,
+        loadedDuration: const Duration(milliseconds: 211200),
+        isCurrentTrack: true,
+      ),
+      210000,
+    );
+    expect(
+      resolveEffectiveLyricsDurationMs(
+        track: staleMetaTrack,
+        loadedDuration: const Duration(milliseconds: 225400),
+        isCurrentTrack: true,
+      ),
+      225000,
+    );
+  });
 
   testWidgets(
     'FullScreenCinematicLyricsView sync offset nudge (-0.5s / +0.5s / Reset) shifts lines, adjusts tap-to-seek, and persists per song on 360x640',
@@ -442,7 +436,8 @@ void main() {
       );
 
       final MockClient mockHttp = MockClient((http.Request request) async {
-        if (request.url.host == 'lrclib.net' && request.url.path == '/api/get') {
+        if (request.url.host == 'lrclib.net' &&
+            request.url.path == '/api/get') {
           return http.Response(
             jsonEncode(<String, Object?>{
               'trackName': 'Blinding Lights',
@@ -504,7 +499,9 @@ void main() {
       expect(initialSecondStyle.fontSize, 22);
 
       // Reveal sync nudge controls and nudge +0.5s twice -> +1.0s
-      await tester.tap(find.byKey(const ValueKey<String>('lyrics-sync-toggle')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('lyrics-sync-toggle')),
+      );
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey<String>('lyrics-sync-nudge-bar')),
@@ -541,9 +538,9 @@ void main() {
         title: track.title,
         artist: track.artist,
       );
-      final Map<String, Object?> persisted =
-          jsonDecode(storage.values['flute_lyrics_sync_offsets_v1']!)
-              as Map<String, Object?>;
+      final Map<String, Object?> persisted = jsonDecode(
+        storage.values['flute_lyrics_sync_offsets_v1']!,
+      ) as Map<String, Object?>;
       expect(persisted[songKey], 1000);
 
       // Rebuild fresh ProviderScope with same storage -> restores +1.0s automatically
@@ -584,7 +581,9 @@ void main() {
       expect(restoredSecondStyle.fontSize, 27);
 
       // Nudge bar Reset restores 0.0s
-      await tester.tap(find.byKey(const ValueKey<String>('lyrics-sync-toggle')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('lyrics-sync-toggle')),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('Reset'));
       await tester.pumpAndSettle();

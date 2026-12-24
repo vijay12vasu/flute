@@ -37,18 +37,14 @@ export 'theme_surface_provider.dart';
 /// Tracks active Android network transport (`wifi` vs `cellular`) refreshed on
 /// startup & connectivity transitions so Smart Wi-Fi/Mobile Quality switches
 /// smoothly.
-final NotifierProvider<
-  ActiveNetworkTransportController,
-  FluteNetworkTransport
->
+final NotifierProvider<ActiveNetworkTransportController, FluteNetworkTransport>
 activeNetworkTransportProvider =
     NotifierProvider<ActiveNetworkTransportController, FluteNetworkTransport>(
       ActiveNetworkTransportController.new,
     );
 
 /// Refreshes and holds [FluteNetworkTransport].
-class ActiveNetworkTransportController
-    extends Notifier<FluteNetworkTransport> {
+class ActiveNetworkTransportController extends Notifier<FluteNetworkTransport> {
   @override
   FluteNetworkTransport build() {
     refresh();

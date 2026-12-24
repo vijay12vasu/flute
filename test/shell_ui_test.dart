@@ -318,11 +318,7 @@ void main() {
       final _TestPlayerAdapter player = _TestPlayerAdapter();
 
       await tester.pumpWidget(
-        await _buildTestApp(
-          db: db,
-          cloud: cloud,
-          player: player,
-        ),
+        await _buildTestApp(db: db, cloud: cloud, player: player),
       );
       await tester.pumpAndSettle();
 
@@ -349,11 +345,7 @@ void main() {
       final _TestPlayerAdapter player = _TestPlayerAdapter();
 
       await tester.pumpWidget(
-        await _buildTestApp(
-          db: db,
-          cloud: cloud,
-          player: player,
-        ),
+        await _buildTestApp(db: db, cloud: cloud, player: player),
       );
       await tester.pumpAndSettle();
 
@@ -426,38 +418,33 @@ void main() {
     },
   );
 
-  testWidgets(
-    'Onboarding and Home render cleanly on standard 412x915 screen',
-    (WidgetTester tester) async {
-      tester.view.physicalSize = const Size(412, 915);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('Onboarding and Home render cleanly on standard 412x915 screen', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      final AppDatabase db = AppDatabase(NativeDatabase.memory());
-      addTearDown(() => tester.runAsync(db.close));
-      final _TestCloudProvider cloud = _TestCloudProvider();
-      final _TestPlayerAdapter player = _TestPlayerAdapter();
+    final AppDatabase db = AppDatabase(NativeDatabase.memory());
+    addTearDown(() => tester.runAsync(db.close));
+    final _TestCloudProvider cloud = _TestCloudProvider();
+    final _TestPlayerAdapter player = _TestPlayerAdapter();
 
-      await tester.pumpWidget(
-        await _buildTestApp(
-          db: db,
-          cloud: cloud,
-          player: player,
-        ),
-      );
-      await tester.pumpAndSettle();
+    await tester.pumpWidget(
+      await _buildTestApp(db: db, cloud: cloud, player: player),
+    );
+    await tester.pumpAndSettle();
 
-      expect(find.text('Continue with Google'), findsOneWidget);
-      await tester.ensureVisible(find.text('Continue with Google'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Continue with Google'));
-      await tester.pumpAndSettle();
+    expect(find.text('Continue with Google'), findsOneWidget);
+    await tester.ensureVisible(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue with Google'));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Aurora Skies'), findsWidgets);
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 50));
-    },
-  );
+    expect(find.text('Aurora Skies'), findsWidgets);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 50));
+  });
 }

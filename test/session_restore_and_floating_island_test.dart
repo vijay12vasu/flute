@@ -79,10 +79,10 @@ class _CountingCloudProvider implements CloudStorageProvider {
     signInCalls += 1;
     return const CloudAccountProfile(
       providerType: CloudProviderType.googleDrive,
-      accountId: 'acc-v3',
-      email: 'v3@gmail.com',
-      displayName: 'V3 Listener',
-      rootFolderId: 'root-v3',
+      accountId: 'acc-session',
+      email: 'listener@flute.test',
+      displayName: 'Session Listener',
+      rootFolderId: 'root-session',
     );
   }
 
@@ -91,10 +91,10 @@ class _CountingCloudProvider implements CloudStorageProvider {
     getCurrentAccountCalls += 1;
     return const CloudAccountProfile(
       providerType: CloudProviderType.googleDrive,
-      accountId: 'acc-v3',
-      email: 'v3@gmail.com',
-      displayName: 'V3 Listener',
-      rootFolderId: 'root-v3',
+      accountId: 'acc-session',
+      email: 'listener@flute.test',
+      displayName: 'Session Listener',
+      rootFolderId: 'root-session',
     );
   }
 
@@ -102,7 +102,7 @@ class _CountingCloudProvider implements CloudStorageProvider {
   Future<void> signOut() async {}
 
   @override
-  Future<String> ensureRootFolder() async => 'root-v3';
+  Future<String> ensureRootFolder() async => 'root-session';
 
   @override
   Future<List<CloudAudioFile>> listAudioFiles() async {
@@ -382,10 +382,10 @@ void main() {
     await libRepo.upsertAccountProfile(
       const CloudAccountProfile(
         providerType: CloudProviderType.googleDrive,
-        accountId: 'acc-v3',
-        email: 'v3@gmail.com',
-        displayName: 'V3 Listener',
-        rootFolderId: 'root-v3',
+        accountId: 'acc-session',
+        email: 'listener@flute.test',
+        displayName: 'Session Listener',
+        rootFolderId: 'root-session',
       ),
     );
 
@@ -407,7 +407,7 @@ void main() {
     }
 
     expect(session, isNotNull);
-    expect(session!.accountEmail, 'v3@gmail.com');
+    expect(session!.accountEmail, 'listener@flute.test');
     expect(cloud.signInCalls, 0);
 
     await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -560,7 +560,7 @@ void main() {
   });
 
   testWidgets(
-    'V3 End-to-End UI on 360x640: Live Search at 2 chars + Prewarm + Saved Green Tick + Played-Only Recent + Quick Picks Playlist Tap Never Interrupts Playback + Redesigned Pages',
+    'End-to-End UI on 360x640: Live Search at 2 chars + Prewarm + Saved Green Tick + Played-Only Recent + Quick Picks Playlist Tap Never Interrupts Playback + Redesigned Pages',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(360, 640);
       tester.view.devicePixelRatio = 1.0;

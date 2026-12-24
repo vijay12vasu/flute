@@ -4,7 +4,7 @@ import 'cloud_storage_provider.dart';
 /// Resolves concrete [CloudStorageProvider] instances by [CloudProviderType].
 ///
 /// Keeps UI, sync repositories, and playback decoupled from specific cloud SDKs
-/// so additional providers (Dropbox, OneDrive) can be registered in V2.
+/// so additional providers (Dropbox, OneDrive) can be added later.
 class CloudProviderRegistry {
   /// Creates a [CloudProviderRegistry] from a list of [providers].
   CloudProviderRegistry(Iterable<CloudStorageProvider> providers)

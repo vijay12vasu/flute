@@ -459,60 +459,57 @@ void main() {
       expect(probeCalls.length, 3);
     });
 
-    test(
-      'skips empty/hostless URIs and continues past androidVr/tv to ios/android fallback clients',
-      () async {
-        const String id = 'iosFallbk01';
-        gateway.streamsByProfile[id] =
-            <YouTubeClientProfile, List<YouTubeAudioCandidate>>{
-              YouTubeClientProfile.androidVr: <YouTubeAudioCandidate>[
-                YouTubeAudioCandidate(
-                  url: Uri(), // empty hostless URI must be skipped before probing
-                  bitrateBitsPerSecond: 128000,
-                  containerName: 'mp4',
-                  clientProfile: YouTubeClientProfile.androidVr,
-                ),
-              ],
-              YouTubeClientProfile.tv: <YouTubeAudioCandidate>[
-                YouTubeAudioCandidate(
-                  url: Uri.parse('https://audio.example/tv_403'),
-                  bitrateBitsPerSecond: 128000,
-                  containerName: 'mp4',
-                  clientProfile: YouTubeClientProfile.tv,
-                ),
-              ],
-              YouTubeClientProfile.ios: <YouTubeAudioCandidate>[
-                YouTubeAudioCandidate(
-                  url: Uri.parse('https://audio.example/ios_ok?clen=5000'),
-                  bitrateBitsPerSecond: 128000,
-                  containerName: 'mp4',
-                  codec: 'mp4a.40.2',
-                  contentLength: 5000,
-                  clientProfile: YouTubeClientProfile.ios,
-                ),
-              ],
-            };
-        probeResultsByBaseUrl['https://audio.example/tv_403'] =
-            const YouTubeProbeResult(statusCode: 403, bytesRead: 0);
-        probeResultsByBaseUrl['https://audio.example/ios_ok'] =
-            const YouTubeProbeResult(
-              statusCode: 206,
-              bytesRead: 1024,
-              totalLength: 5000,
-            );
+    test('skips empty/hostless URIs and continues past androidVr/tv to ios/android fallback clients', () async {
+      const String id = 'iosFallbk01';
+      gateway.streamsByProfile[id] =
+          <YouTubeClientProfile, List<YouTubeAudioCandidate>>{
+            YouTubeClientProfile.androidVr: <YouTubeAudioCandidate>[
+              YouTubeAudioCandidate(
+                url: Uri(), // empty hostless URI must be skipped before probing
+                bitrateBitsPerSecond: 128000,
+                containerName: 'mp4',
+                clientProfile: YouTubeClientProfile.androidVr,
+              ),
+            ],
+            YouTubeClientProfile.tv: <YouTubeAudioCandidate>[
+              YouTubeAudioCandidate(
+                url: Uri.parse('https://audio.example/tv_403'),
+                bitrateBitsPerSecond: 128000,
+                containerName: 'mp4',
+                clientProfile: YouTubeClientProfile.tv,
+              ),
+            ],
+            YouTubeClientProfile.ios: <YouTubeAudioCandidate>[
+              YouTubeAudioCandidate(
+                url: Uri.parse('https://audio.example/ios_ok?clen=5000'),
+                bitrateBitsPerSecond: 128000,
+                containerName: 'mp4',
+                codec: 'mp4a.40.2',
+                contentLength: 5000,
+                clientProfile: YouTubeClientProfile.ios,
+              ),
+            ],
+          };
+      probeResultsByBaseUrl['https://audio.example/tv_403'] =
+          const YouTubeProbeResult(statusCode: 403, bytesRead: 0);
+      probeResultsByBaseUrl['https://audio.example/ios_ok'] =
+          const YouTubeProbeResult(
+            statusCode: 206,
+            bytesRead: 1024,
+            totalLength: 5000,
+          );
 
-        final ResolvedAudioStream resolved = await resolver.resolveAudioStream(
-          'https://www.youtube.com/watch?v=$id',
-        );
-        expect(resolved.streamUri.toString(), contains('ios_ok'));
-        expect(gateway.requestedProfiles, <YouTubeClientProfile>[
-          YouTubeClientProfile.androidVr,
-          YouTubeClientProfile.tv,
-          YouTubeClientProfile.ios,
-        ]);
-        // Only TV and iOS were probed; empty URI was never sent to probe.
-        expect(probeCalls, hasLength(2));
-      },
-    );
+      final ResolvedAudioStream resolved = await resolver.resolveAudioStream(
+        'https://www.youtube.com/watch?v=$id',
+      );
+      expect(resolved.streamUri.toString(), contains('ios_ok'));
+      expect(gateway.requestedProfiles, <YouTubeClientProfile>[
+        YouTubeClientProfile.androidVr,
+        YouTubeClientProfile.tv,
+        YouTubeClientProfile.ios,
+      ]);
+      // Only TV and iOS were probed; empty URI was never sent to probe.
+      expect(probeCalls, hasLength(2));
+    });
   });
 }

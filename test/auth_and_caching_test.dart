@@ -52,7 +52,7 @@ class _OnlineConnectivity implements ConnectivityService {
   Stream<bool> get onStatusChanged => const Stream<bool>.empty();
 }
 
-class _Phase8CloudProvider implements CloudStorageProvider {
+class _AuthTestCloudProvider implements CloudStorageProvider {
   bool signedIn = false;
   int signInCount = 0;
   int signOutCount = 0;
@@ -265,7 +265,7 @@ void main() {
       });
 
       final _InMemorySecureStorage secureStorage = _InMemorySecureStorage();
-      final _Phase8CloudProvider cloud = _Phase8CloudProvider();
+      final _AuthTestCloudProvider cloud = _AuthTestCloudProvider();
       final CloudProviderRegistry registry = CloudProviderRegistry(
         <CloudStorageProvider>[cloud],
       );

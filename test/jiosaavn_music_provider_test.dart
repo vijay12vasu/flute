@@ -490,54 +490,57 @@ void main() {
     expect(networkSearchCalls, 3);
   });
 
-  test('JioSaavnMusicProvider parses play_count strings/ints into popularityRank', () async {
-    final String encrypted = _encryptForJioSaavnTest(
-      'https://aac.saavncdn.com/111/husn_96.mp4',
-    );
-    final JioSaavnMusicProvider provider = JioSaavnMusicProvider(
-      httpClientFactory: () => MockClient((http.Request request) async {
-        final String call = request.url.queryParameters['__call'] ?? '';
-        if (call == 'search.getAlbumResults') {
+  test(
+    'JioSaavnMusicProvider parses play_count strings/ints into popularityRank',
+    () async {
+      final String encrypted = _encryptForJioSaavnTest(
+        'https://aac.saavncdn.com/111/husn_96.mp4',
+      );
+      final JioSaavnMusicProvider provider = JioSaavnMusicProvider(
+        httpClientFactory: () => MockClient((http.Request request) async {
+          final String call = request.url.queryParameters['__call'] ?? '';
+          if (call == 'search.getAlbumResults') {
+            return http.Response(
+              jsonEncode(<String, Object?>{'results': <Object>[]}),
+              200,
+            );
+          }
           return http.Response(
-            jsonEncode(<String, Object?>{'results': <Object>[]}),
+            jsonEncode(<String, Object?>{
+              'total': 2,
+              'results': <Map<String, Object?>>[
+                <String, Object?>{
+                  'id': 'js-viral',
+                  'type': 'song',
+                  'title': 'Husn',
+                  'play_count': '240,500,123',
+                  'more_info': <String, Object?>{
+                    'encrypted_media_url': encrypted,
+                    'duration': '217',
+                    'singers': 'Anuv Jain',
+                  },
+                },
+                <String, Object?>{
+                  'id': 'js-obscure',
+                  'type': 'song',
+                  'title': 'Husn',
+                  'more_info': <String, Object?>{
+                    'encrypted_media_url': encrypted,
+                    'duration': '205',
+                    'play_count': 42000,
+                    'singers': 'Surjit Khan',
+                  },
+                },
+              ],
+            }),
             200,
           );
-        }
-        return http.Response(
-          jsonEncode(<String, Object?>{
-            'total': 2,
-            'results': <Map<String, Object?>>[
-              <String, Object?>{
-                'id': 'js-viral',
-                'type': 'song',
-                'title': 'Husn',
-                'play_count': '240,500,123',
-                'more_info': <String, Object?>{
-                  'encrypted_media_url': encrypted,
-                  'duration': '217',
-                  'singers': 'Anuv Jain',
-                },
-              },
-              <String, Object?>{
-                'id': 'js-obscure',
-                'type': 'song',
-                'title': 'Husn',
-                'more_info': <String, Object?>{
-                  'encrypted_media_url': encrypted,
-                  'duration': '205',
-                  'play_count': 42000,
-                  'singers': 'Surjit Khan',
-                },
-              },
-            ],
-          }),
-          200,
-        );
-      }),
-    );
+        }),
+      );
 
-    final OnlineSearchPage page = await provider.searchSongs('Husn');
-    expect(page.items[0].popularityRank, 240500123);
-    expect(page.items[1].popularityRank, 42000);
-  });
+      final OnlineSearchPage page = await provider.searchSongs('Husn');
+      expect(page.items[0].popularityRank, 240500123);
+      expect(page.items[1].popularityRank, 42000);
+    },
+  );
 }
