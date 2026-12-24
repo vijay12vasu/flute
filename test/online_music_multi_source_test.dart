@@ -3,12 +3,14 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flute/online_music/aggregated_music_provider.dart';
+import 'package:flute/online_music/deezer/deezer_music_provider.dart';
 import 'package:flute/online_music/newpipe/newpipe_music_provider.dart';
 import 'package:flute/online_music/online_music_models.dart';
 import 'package:flute/online_music/online_music_provider.dart';
 import 'package:flute/online_music/strict_query_relevance_filter.dart';
 import 'package:flute/online_music/verified_track_matcher.dart';
 import 'package:flute/online_music/youtube/youtube_online_music_provider.dart';
+import 'package:flute/online_music/ytmusic/yt_music_provider.dart';
 import 'package:flute/stream_links/stream_link_models.dart';
 import 'package:flute/stream_links/youtube/youtube_stream_resolver.dart';
 
@@ -1054,6 +1056,183 @@ void main() {
     expect(page.artists.first.name, 'Arijit Singh');
     expect(jio.queries.any((String q) => q == 'Arijit Singh'), isTrue);
   });
+
+  test('fetchTrendingTracks forceRefresh bypasses _trendingCache and updates expiry only on non-empty results', () async {
+    DateTime fakeNow = DateTime.utc(2026, 12, 24, 12, 0);
+    final _FakeDeezerChartProvider deezer = _FakeDeezerChartProvider(
+      <OnlineTrackResult>[
+        const OnlineTrackResult(
+          providerId: OnlineSourceProviders.deezer,
+          remoteId: 'dz-chart-1',
+          title: 'Chart Song One',
+          artist: 'Artist One',
+          durationMs: 200000,
+          encryptedMediaUrl: 'deezer::Chart Song One::Artist One::200000::1',
+        ),
+      ],
+    );
+    final _EmptyYtMusicChartProvider ytMusic = _EmptyYtMusicChartProvider();
+    final _RoutingJioSaavn jio = _RoutingJioSaavn(
+      onSearch: (_) => const <OnlineTrackResult>[],
+    );
+    final AggregatedOnlineMusicProvider aggregated =
+        AggregatedOnlineMusicProvider(
+          jioSaavnProvider: jio,
+          youTubeProvider: YouTubeOnlineMusicProvider(),
+          deezerProvider: deezer,
+          ytMusicProvider: ytMusic,
+          nowProvider: () => fakeNow,
+        );
+    addTearDown(aggregated.close);
+
+    // 1. Initial fetch populates cache
+    final List<OnlineTrackResult> initial = await aggregated
+        .fetchTrendingTracks(limit: 16);
+    expect(initial.map((OnlineTrackResult t) => t.title), <String>[
+      'Chart Song One',
+    ]);
+    expect(deezer.fetchCalls, 1);
+
+    // 2. Subsequent call within 15 minutes hits cache
+    fakeNow = fakeNow.add(const Duration(minutes: 10));
+    final List<OnlineTrackResult> cached = await aggregated.fetchTrendingTracks(
+      limit: 16,
+    );
+    expect(cached.single.title, 'Chart Song One');
+    expect(deezer.fetchCalls, 1);
+
+    // 3. Forced refresh that returns empty preserves prior cache
+    deezer.response = const <OnlineTrackResult>[];
+    final List<OnlineTrackResult> emptyForce = await aggregated
+        .fetchTrendingTracks(limit: 16, forceRefresh: true);
+    expect(emptyForce, isEmpty);
+    expect(deezer.fetchCalls, 2);
+    final List<OnlineTrackResult> stillCached = await aggregated
+        .fetchTrendingTracks(limit: 16);
+    expect(stillCached.single.title, 'Chart Song One');
+    expect(deezer.fetchCalls, 2);
+
+    // 4. Forced refresh with non-empty results overwrites cache & resets 15m TTL
+    deezer.response = const <OnlineTrackResult>[
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.deezer,
+        remoteId: 'dz-chart-2',
+        title: 'Chart Song Two',
+        artist: 'Artist Two',
+        durationMs: 210000,
+        encryptedMediaUrl: 'deezer::Chart Song Two::Artist Two::210000::2',
+      ),
+    ];
+    final List<OnlineTrackResult> updated = await aggregated
+        .fetchTrendingTracks(limit: 16, forceRefresh: true);
+    expect(updated.single.title, 'Chart Song Two');
+    expect(deezer.fetchCalls, 3);
+
+    fakeNow = fakeNow.add(const Duration(minutes: 12));
+    final List<OnlineTrackResult> cachedUpdated = await aggregated
+        .fetchTrendingTracks(limit: 16);
+    expect(cachedUpdated.single.title, 'Chart Song Two');
+    expect(deezer.fetchCalls, 3);
+  });
+
+  test(
+    'fetchTrendingTracks forceRefresh bypasses _trendingCache and updates expiry only on non-empty results',
+    () async {
+      DateTime fakeNow = DateTime.utc(2026, 12, 24, 12, 0);
+      final _FakeDeezerChartProvider deezer = _FakeDeezerChartProvider(
+        <OnlineTrackResult>[
+          const OnlineTrackResult(
+            providerId: OnlineSourceProviders.deezer,
+            remoteId: 'dz-chart-1',
+            title: 'Chart Song One',
+            artist: 'Artist One',
+            durationMs: 200000,
+            encryptedMediaUrl: 'deezer::Chart Song One::Artist One::200000::1',
+          ),
+        ],
+      );
+      final _EmptyYtMusicChartProvider ytMusic = _EmptyYtMusicChartProvider();
+      final _RoutingJioSaavn jio = _RoutingJioSaavn(
+        onSearch: (_) => const <OnlineTrackResult>[],
+      );
+      final AggregatedOnlineMusicProvider aggregated =
+          AggregatedOnlineMusicProvider(
+            jioSaavnProvider: jio,
+            youTubeProvider: YouTubeOnlineMusicProvider(),
+            deezerProvider: deezer,
+            ytMusicProvider: ytMusic,
+            nowProvider: () => fakeNow,
+          );
+      addTearDown(aggregated.close);
+
+      // 1. Initial fetch populates cache
+      final List<OnlineTrackResult> initial =
+          await aggregated.fetchTrendingTracks(limit: 16);
+      expect(initial.map((OnlineTrackResult t) => t.title), <String>[
+        'Chart Song One',
+      ]);
+      expect(deezer.fetchCalls, 1);
+
+      // 2. Subsequent call within 15 minutes hits cache
+      fakeNow = fakeNow.add(const Duration(minutes: 10));
+      final List<OnlineTrackResult> cached =
+          await aggregated.fetchTrendingTracks(limit: 16);
+      expect(cached.single.title, 'Chart Song One');
+      expect(deezer.fetchCalls, 1);
+
+      // 3. Forced refresh that returns empty preserves prior cache
+      deezer.response = const <OnlineTrackResult>[];
+      final List<OnlineTrackResult> emptyForce =
+          await aggregated.fetchTrendingTracks(limit: 16, forceRefresh: true);
+      expect(emptyForce, isEmpty);
+      expect(deezer.fetchCalls, 2);
+      final List<OnlineTrackResult> stillCached =
+          await aggregated.fetchTrendingTracks(limit: 16);
+      expect(stillCached.single.title, 'Chart Song One');
+      expect(deezer.fetchCalls, 2);
+
+      // 4. Forced refresh with non-empty results overwrites cache & resets 15m TTL
+      deezer.response = const <OnlineTrackResult>[
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.deezer,
+          remoteId: 'dz-chart-2',
+          title: 'Chart Song Two',
+          artist: 'Artist Two',
+          durationMs: 210000,
+          encryptedMediaUrl: 'deezer::Chart Song Two::Artist Two::210000::2',
+        ),
+      ];
+      final List<OnlineTrackResult> updated =
+          await aggregated.fetchTrendingTracks(limit: 16, forceRefresh: true);
+      expect(updated.single.title, 'Chart Song Two');
+      expect(deezer.fetchCalls, 3);
+
+      fakeNow = fakeNow.add(const Duration(minutes: 12));
+      final List<OnlineTrackResult> cachedUpdated =
+          await aggregated.fetchTrendingTracks(limit: 16);
+      expect(cachedUpdated.single.title, 'Chart Song Two');
+      expect(deezer.fetchCalls, 3);
+    },
+  );
+}
+
+class _FakeDeezerChartProvider extends DeezerMusicProvider {
+  _FakeDeezerChartProvider(this.response);
+
+  List<OnlineTrackResult> response;
+  int fetchCalls = 0;
+
+  @override
+  Future<List<OnlineTrackResult>> fetchTrendingTracks({int limit = 20}) async {
+    fetchCalls += 1;
+    return response;
+  }
+}
+
+class _EmptyYtMusicChartProvider extends YtMusicProvider {
+  @override
+  Future<List<OnlineTrackResult>> fetchTrendingTracks({int limit = 20}) async =>
+      const <OnlineTrackResult>[];
 }
 
 class _RoutingJioSaavn extends _FakeJioSaavn {

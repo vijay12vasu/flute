@@ -1140,16 +1140,18 @@ void main() {
             ),
             audioHandlerProvider.overrideWithValue(handler),
             trendingTracksProvider.overrideWith(
-              (Ref _) async => const <OnlineTrackResult>[
-                OnlineTrackResult(
-                  providerId: OnlineSourceProviders.jiosaavn,
-                  remoteId: 'trend-1',
-                  title: 'Starboy',
-                  artist: 'The Weeknd',
-                  durationMs: 230000,
-                  encryptedMediaUrl: 'enc-starboy',
-                ),
-              ],
+              () => TrendingTracksController(
+                seedTracks: const <OnlineTrackResult>[
+                  OnlineTrackResult(
+                    providerId: OnlineSourceProviders.jiosaavn,
+                    remoteId: 'trend-1',
+                    title: 'Starboy',
+                    artist: 'The Weeknd',
+                    durationMs: 230000,
+                    encryptedMediaUrl: 'enc-starboy',
+                  ),
+                ],
+              ),
             ),
           ],
           child: MaterialApp(
@@ -1178,4 +1180,212 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  test('TrendingTracksController stale-while-revalidate preserves tracks during background loading and on failure', () async {
+    DateTime fakeNow = DateTime(2026, 12, 24, 12, 0);
+    final _DiscoverableTrendingProvider provider =
+        _DiscoverableTrendingProvider(<OnlineTrackResult>[
+          const OnlineTrackResult(
+            providerId: OnlineSourceProviders.deezer,
+            remoteId: 't-init',
+            title: 'Initial Chart Hit',
+            artist: 'Chart Artist',
+            durationMs: 205000,
+            encryptedMediaUrl:
+                'deezer::Initial Chart Hit::Chart Artist::205000::1',
+          ),
+        ]);
+
+    final ProviderContainer container = ProviderContainer(
+      overrides: [
+        onlineMusicProvider.overrideWithValue(provider),
+        trendingClockProvider.overrideWithValue(() => fakeNow),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    final List<OnlineTrackResult> initial = await container.read(
+      trendingTracksProvider.future,
+    );
+    expect(initial.single.title, 'Initial Chart Hit');
+    expect(provider.trendingCalls, 1);
+
+    // Fresh data (< 15m) skips refresh silently
+    fakeNow = fakeNow.add(const Duration(minutes: 10));
+    await container.read(trendingTracksProvider.notifier).refreshIfStale();
+    expect(provider.trendingCalls, 1);
+
+    // Past 15m: background refresh stays stale-while-revalidate (no AsyncLoading)
+    fakeNow = fakeNow.add(const Duration(minutes: 6));
+    final Completer<List<OnlineTrackResult>> gate =
+        Completer<List<OnlineTrackResult>>();
+    provider.pendingCompleter = gate;
+    final Future<void> failingRefresh = container
+        .read(trendingTracksProvider.notifier)
+        .refreshIfStale();
+    final AsyncValue<List<OnlineTrackResult>> whileRefreshing = container.read(
+      trendingTracksProvider,
+    );
+    expect(whileRefreshing.hasValue, isTrue);
+    expect(whileRefreshing.isLoading, isFalse);
+    expect(whileRefreshing.value?.single.title, 'Initial Chart Hit');
+
+    gate.completeError(StateError('network blip'));
+    await failingRefresh;
+    final AsyncValue<List<OnlineTrackResult>> afterError = container.read(
+      trendingTracksProvider,
+    );
+    expect(afterError.hasError, isFalse);
+    expect(afterError.value?.single.title, 'Initial Chart Hit');
+    expect(provider.trendingCalls, 2);
+
+    // Next stale trigger succeeds and updates tracks cleanly
+    provider.pendingCompleter = null;
+    provider.trendingItems = const <OnlineTrackResult>[
+      OnlineTrackResult(
+        providerId: OnlineSourceProviders.deezer,
+        remoteId: 't-fresh',
+        title: 'Refreshed Chart Hit',
+        artist: 'New Star',
+        durationMs: 215000,
+        encryptedMediaUrl: 'deezer::Refreshed Chart Hit::New Star::215000::2',
+      ),
+    ];
+    await container.read(trendingTracksProvider.notifier).refreshIfStale();
+    expect(
+      container.read(trendingTracksProvider).value?.single.title,
+      'Refreshed Chart Hit',
+    );
+    expect(provider.trendingCalls, 3);
+  });
+
+  testWidgets(
+    'SearchScreen auto-refreshes Trending now on AppLifecycleState.resumed after 15m without pull-to-refresh or timer leaks on 360x640',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      DateTime fakeNow = DateTime(2026, 12, 24, 12, 0);
+      final _DiscoverableTrendingProvider onlineMusic =
+          _DiscoverableTrendingProvider(<OnlineTrackResult>[
+            const OnlineTrackResult(
+              providerId: OnlineSourceProviders.deezer,
+              remoteId: 't-1',
+              title: 'Morning Top Hit',
+              artist: 'First Artist',
+              durationMs: 190000,
+              encryptedMediaUrl:
+                  'deezer::Morning Top Hit::First Artist::190000::1',
+            ),
+          ]);
+
+      final AppDatabase db = AppDatabase(NativeDatabase.memory());
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 50));
+        await db.close();
+      });
+      final CloudStorageProvider cloud = _SearchTestCloudProvider();
+      final CloudProviderRegistry cloudRegistry = CloudProviderRegistry(
+        <CloudStorageProvider>[cloud],
+      );
+      final LibraryRepository libraryRepo = LibraryRepository(
+        database: db,
+        registry: cloudRegistry,
+        streamLinks: StreamLinkResolverRegistry(const <StreamLinkResolver>[]),
+        onlineMusic: onlineMusic,
+      );
+      final CloudAccount account = await libraryRepo.connectAccount(
+        CloudProviderType.googleDrive,
+      );
+      final _StubPlayerAdapter player = _StubPlayerAdapter();
+      final FluteAudioHandler handler = FluteAudioHandler(
+        streamResolver: LibraryStreamSourceResolver(libraryRepo),
+        playerAdapter: player,
+        queueManager: QueueManager(),
+      );
+      addTearDown(handler.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            cloudProviderRegistryProvider.overrideWithValue(cloudRegistry),
+            streamLinkResolverRegistryProvider.overrideWithValue(
+              StreamLinkResolverRegistry(const <StreamLinkResolver>[]),
+            ),
+            onlineMusicProvider.overrideWithValue(onlineMusic),
+            connectivityServiceProvider.overrideWithValue(
+              _OnlineConnectivity(),
+            ),
+            audioHandlerProvider.overrideWithValue(handler),
+            trendingClockProvider.overrideWithValue(() => fakeNow),
+          ],
+          child: MaterialApp(
+            home: Scaffold(body: SearchScreen(account: account)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(RefreshIndicator), findsNothing);
+      expect(find.text('Trending now'), findsOneWidget);
+      expect(find.text('Morning Top Hit'), findsOneWidget);
+      expect(onlineMusic.trendingCalls, 1);
+
+      // Simulate app background -> 16m later -> resume (valid lifecycle sequence)
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      fakeNow = fakeNow.add(const Duration(minutes: 16));
+      onlineMusic.trendingItems = const <OnlineTrackResult>[
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.deezer,
+          remoteId: 't-2',
+          title: 'Evening Chart Climber',
+          artist: 'Second Artist',
+          durationMs: 210000,
+          encryptedMediaUrl:
+              'deezer::Evening Chart Climber::Second Artist::210000::2',
+        ),
+      ];
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(onlineMusic.trendingCalls, 2);
+      expect(onlineMusic.lastForceRefresh, isTrue);
+      expect(find.text('Evening Chart Climber'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _DiscoverableTrendingProvider extends _FakeOnlineMusicProvider
+    implements DiscoverableOnlineMusicProvider {
+  _DiscoverableTrendingProvider(this.trendingItems);
+
+  List<OnlineTrackResult> trendingItems;
+  Completer<List<OnlineTrackResult>>? pendingCompleter;
+  int trendingCalls = 0;
+  bool? lastForceRefresh;
+
+  @override
+  Future<OnlineSuggestionBundle> fetchSuggestionBundle(String query) async =>
+      OnlineSuggestionBundle.empty;
+
+  @override
+  Future<List<OnlineTrackResult>> fetchTrendingTracks({
+    int limit = 20,
+    bool forceRefresh = false,
+  }) async {
+    trendingCalls += 1;
+    lastForceRefresh = forceRefresh;
+    final Completer<List<OnlineTrackResult>>? pending = pendingCompleter;
+    if (pending != null) {
+      return pending.future;
+    }
+    return trendingItems.take(limit).toList(growable: false);
+  }
 }

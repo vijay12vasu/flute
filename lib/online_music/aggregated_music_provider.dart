@@ -1368,11 +1368,14 @@ class AggregatedOnlineMusicProvider
   }
 
   @override
-  Future<List<OnlineTrackResult>> fetchTrendingTracks({int limit = 20}) async {
+  Future<List<OnlineTrackResult>> fetchTrendingTracks({
+    int limit = 20,
+    bool forceRefresh = false,
+  }) async {
     final DateTime now = _nowProvider().toUtc();
     final ({List<OnlineTrackResult> items, DateTime expiresAt})? cached =
         _trendingCache;
-    if (cached != null && now.isBefore(cached.expiresAt)) {
+    if (!forceRefresh && cached != null && now.isBefore(cached.expiresAt)) {
       return cached.items.take(limit).toList(growable: false);
     }
 

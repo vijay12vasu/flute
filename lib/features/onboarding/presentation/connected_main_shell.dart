@@ -507,6 +507,7 @@ class _ConnectedMainShellState extends ConsumerState<ConnectedMainShell>
                               ),
                               SearchScreen(
                                 account: widget.account,
+                                isActiveTab: _selectedTab == 1,
                                 focusSearchTrigger: _searchFocusSignal,
                                 sharedSearchQuery: _sharedSearchQuery,
                               ),

@@ -20,6 +20,7 @@ import '../../../core/theme/aurora_colors.dart';
 import '../../../core/widgets/aurora_glass.dart';
 import '../../../core/widgets/duration_formatter.dart';
 import '../../../core/widgets/online_track_artwork.dart';
+import '../../../core/widgets/shimmer_skeleton.dart';
 import '../../../core/widgets/top_floating_pill.dart';
 import '../../../online_music/online_music_models.dart';
 import '../../../stream_links/stream_link_models.dart';
@@ -27,6 +28,8 @@ import '../../playlists/presentation/playlist_detail_screen.dart';
 import '../../playlists/presentation/playlist_providers.dart';
 import '../../search/presentation/search_providers.dart';
 import '../../settings/presentation/settings_screen.dart';
+import 'home_providers.dart';
+import 'mood_detail_screen.dart';
 
 /// 60/120fps sliver-driven Home screen featuring time-of-day greeting,
 /// Drive Synced indicator, 1-tap Search bar, 2x3 Quick-Pick Grid,
@@ -62,7 +65,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   ];
 
   final ScrollController _scrollController = ScrollController();
-  String? _loadingMoodLabel;
   String _lastPrewarmSignature = '';
   String? _tasteSignature;
   UserTasteProfile? _cachedTasteProfile;
@@ -136,199 +138,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     return 'Good Evening';
   }
 
-  String _relativePlayedTime(DateTime? playedAt) {
-    if (playedAt == null) return '';
-    final Duration age = DateTime.now().difference(playedAt);
-    if (age.inMinutes < 1) return 'Just now';
-    if (age.inHours < 1) return '${age.inMinutes}m ago';
-    if (age.inDays < 1) return '${age.inHours}h ago';
-    if (age.inDays == 1) return 'Yesterday';
-    if (age.inDays < 7) return '${age.inDays}d ago';
-    return '${playedAt.month}/${playedAt.day}/${playedAt.year}';
-  }
-
-  Future<void> _openListeningHistory(List<Track> tracks) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (BuildContext sheetContext) => SafeArea(
-        top: false,
-        child: SizedBox(
-          height: MediaQuery.sizeOf(sheetContext).height * 0.72,
-          child: Column(
-            children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 4, 14, 10),
-                child: Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: Text(
-                        'Listening History',
-                        style: Theme.of(sheetContext).textTheme.titleLarge,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Close history',
-                      onPressed: () => Navigator.of(sheetContext).pop(),
-                      icon: const Icon(FluteIcons.close),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              if (tracks.isEmpty)
-                Expanded(
-                  child: Center(
-                    child: Text(
-                      'Your recently played tracks will appear here.',
-                      style: Theme.of(sheetContext).textTheme.bodyMedium,
-                    ),
-                  ),
-                )
-              else
-                Expanded(
-                  child: ListView.separated(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                    itemCount: tracks.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 4),
-                    itemBuilder: (BuildContext context, int index) {
-                      final Track track = tracks[index];
-                      return Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(12),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            unawaited(
-                              ref
-                                  .read(playbackControllerProvider.notifier)
-                                  .playDriftTracks(
-                                    tracks,
-                                    startIndex: index,
-                                    expectedTrackId: track.id,
-                                    queueContextId: 'history',
-                                  ),
-                            );
-                          },
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 6,
-                            ),
-                            child: Row(
-                              children: <Widget>[
-                                OnlineTrackArtwork(
-                                  artworkUrl: track.artworkUrl,
-                                  size: 46,
-                                  borderRadius: 8,
-                                  cacheSize: 128,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: <Widget>[
-                                      Text(
-                                        track.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .titleMedium,
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        track.artist?.trim().isNotEmpty == true
-                                            ? track.artist!.trim()
-                                            : 'Unknown artist',
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .bodySmall,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  _relativePlayedTime(track.lastPlayedAt),
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-            ],
-          ),
+  void _openMoodScreen({
+    required String label,
+    required String query,
+    required Color accentColor,
+    String? subtitle,
+  }) {
+    HapticFeedback.selectionClick();
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MoodDetailScreen(
+          account: widget.account,
+          title: label,
+          query: query,
+          accentColor: accentColor,
+          subtitle: subtitle,
         ),
       ),
     );
-  }
-
-  Future<void> _launchMoodMix(String label, String query) async {
-    if (_loadingMoodLabel != null) {
-      return;
-    }
-    setState(() => _loadingMoodLabel = label);
-    try {
-      final OnlineSearchPage page = await ref
-          .read(onlineMusicProvider)
-          .searchSongs(query, limit: 20);
-      if (!mounted) {
-        return;
-      }
-      if (page.items.isEmpty) {
-        showTopFloatingPill(
-          context,
-          message: 'No "$label" mix tracks available right now',
-          isError: true,
-        );
-        return;
-      }
-      final List<PlayableTrack> queue = page.items
-          .map(
-            (OnlineTrackResult item) => onlineResultToPlayableTrack(
-              item,
-              cloudType: widget.account.cloudType,
-            ),
-          )
-          .toList(growable: false);
-      await ref.read(playbackControllerProvider.notifier).playTracks(queue);
-      if (mounted) {
-        showTopFloatingPill(
-          context,
-          message: 'Playing $label Mix',
-          icon: FluteIcons.waveform,
-        );
-      }
-    } on OnlineMusicException catch (error) {
-      if (mounted) {
-        showTopFloatingPill(context, message: error.message, isError: true);
-      }
-    } catch (error) {
-      if (mounted) {
-        showTopFloatingPill(
-          context,
-          message: 'Could not start $label mix: $error',
-          isError: true,
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _loadingMoodLabel = null);
-      }
-    }
   }
 
   @override
@@ -606,15 +433,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                             ),
                           ),
                           AuroraIconCapsule(
-                            tooltip: 'Listening History',
-                            icon: FluteIcons.history,
-                            size: 40,
-                            iconSize: 21,
-                            onPressed: () =>
-                                _openListeningHistory(recentTracks),
-                          ),
-                          const SizedBox(width: 8),
-                          AuroraIconCapsule(
                             tooltip: 'Account & Settings',
                             icon: FluteIcons.user,
                             size: 40,
@@ -776,7 +594,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           itemCount: moodVibes.length,
                           itemBuilder: (BuildContext context, int i) {
                             final vibe = moodVibes[i];
-                            final bool busy = _loadingMoodLabel == vibe.label;
                             const List<Color> editorialMoods = <Color>[
                               Color(0xFF25374D),
                               Color(0xFF6A352C),
@@ -806,9 +623,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                     type: MaterialType.transparency,
                                     child: InkWell(
                                       borderRadius: BorderRadius.circular(14),
-                                      onTap: () => _launchMoodMix(
-                                        vibe.label,
-                                        vibe.query,
+                                      onTap: () => _openMoodScreen(
+                                        label: vibe.label,
+                                        query: vibe.query,
+                                        accentColor: moodBase,
+                                        subtitle: tasteSeed != null
+                                            ? 'Inspired by $tasteSeed'
+                                            : 'Curated studio mix',
                                       ),
                                       child: Stack(
                                         children: <Widget>[
@@ -846,9 +667,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                                                       BorderRadius.circular(8),
                                                 ),
                                                 child: Icon(
-                                                  busy
-                                                      ? FluteIcons.hourglass
-                                                      : vibe.icon,
+                                                  vibe.icon,
                                                   size: 22,
                                                   color: Colors.white
                                                       .withValues(alpha: 0.78),
@@ -895,6 +714,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
                   ),
                 ),
+
+                _SuggestedForYouSliver(account: widget.account),
 
                 if (speedDialTracks.length >= 3) ...<Widget>[
                   const SliverPadding(
@@ -1219,11 +1040,7 @@ class _ContinueListeningCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final resume = ref.watch(
       playbackControllerProvider.select(
-        (s) => (
-          track: s.currentTrack,
-          duration: s.duration,
-          isPlaying: s.isPlaying,
-        ),
+        (s) => (track: s.currentTrack, duration: s.duration),
       ),
     );
     final PlayableTrack? track = resume.track;
@@ -1308,21 +1125,7 @@ class _ContinueListeningCard extends ConsumerWidget {
                           ),
                         ),
                         const SizedBox(width: 10),
-                        Container(
-                          width: 40,
-                          height: 40,
-                          decoration: const BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: AuroraColors.studioWhite,
-                          ),
-                          child: Icon(
-                            resume.isPlaying
-                                ? FluteIcons.pause
-                                : FluteIcons.play,
-                            color: AuroraColors.studioCanvas,
-                            size: 20,
-                          ),
-                        ),
+                        const _ContinueListeningPlayButton(),
                       ],
                     ),
                     if (totalMs > 0) ...<Widget>[
@@ -1332,6 +1135,343 @@ class _ContinueListeningCard extends ConsumerWidget {
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ContinueListeningPlayButton extends ConsumerWidget {
+  const _ContinueListeningPlayButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool isPlaying = ref.watch(
+      playbackControllerProvider.select((s) => s.isPlaying),
+    );
+    return RepaintBoundary(
+      child: AuroraSpringPressable(
+        pressedScale: 0.92,
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => HapticFeedback.selectionClick(),
+          child: Container(
+            width: 40,
+            height: 40,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: AuroraColors.studioWhite,
+            ),
+            child: Center(
+              child: MorphingPlayPauseIcon(
+                isPlaying: isPlaying,
+                color: AuroraColors.studioCanvas,
+                size: 22,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SuggestedForYouSliver extends ConsumerWidget {
+  const _SuggestedForYouSliver({required this.account});
+
+  final CloudAccount account;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final AsyncValue<HomeSuggestionsResult> suggestionsAsync = ref.watch(
+      homeSuggestionsProvider(account.id),
+    );
+    final HomeSuggestionsResult? data = suggestionsAsync.value;
+    final bool showLoading =
+        suggestionsAsync.isLoading && (data == null || data.tracks.isEmpty);
+
+    if (showLoading) {
+      return const SliverPadding(
+        padding: EdgeInsets.fromLTRB(16, 4, 16, 18),
+        sliver: SliverToBoxAdapter(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(
+                'Suggested for you',
+                style: TextStyle(
+                  color: AuroraColors.studioWhite,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.3,
+                ),
+              ),
+              SizedBox(height: 10),
+              TrackRowSkeletonList(itemCount: 4),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (data == null || data.tracks.isEmpty) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+
+    final List<OnlineTrackResult> items = data.tracks;
+    final List<PlayableTrack> queue = items
+        .map(
+          (OnlineTrackResult r) =>
+              onlineResultToPlayableTrack(r, cloudType: account.cloudType),
+        )
+        .toList(growable: false);
+    final List<Track> accountTracks =
+        ref.watch(allAccountTracksProvider(account.id)).value ??
+        const <Track>[];
+    final Set<String> savedRemoteIds = <String>{
+      for (final Track t in accountTracks) t.remoteFileId,
+    };
+
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+      sliver: SliverMainAxisGroup(
+        slivers: <Widget>[
+          SliverToBoxAdapter(
+            child: Row(
+              children: <Widget>[
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      const Text(
+                        'Suggested for you',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AuroraColors.studioWhite,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        data.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AuroraColors.coolGrey,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Refresh suggestions',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () {
+                    HapticFeedback.selectionClick();
+                    ref
+                        .read(homeSuggestionsRefreshProvider.notifier)
+                        .refresh(account.id);
+                  },
+                  icon: const Icon(
+                    FluteIcons.refresh,
+                    color: AuroraColors.coolGrey,
+                    size: 20,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SliverToBoxAdapter(child: SizedBox(height: 8)),
+          SliverFixedExtentList(
+            key: const ValueKey<String>('home_suggested_list'),
+            itemExtent: 70,
+            delegate: SliverChildBuilderDelegate((BuildContext context, int i) {
+              final OnlineTrackResult item = items[i];
+              final String remoteKey = LibraryRepository.onlineRemoteFileId(
+                item,
+              );
+              final bool isSaved = savedRemoteIds.contains(remoteKey);
+              return RepaintBoundary(
+                key: ValueKey<String>(
+                  'suggested-${item.providerId}-${item.remoteId}-$i',
+                ),
+                child: _SuggestedTrackRow(
+                  item: item,
+                  remoteIdKey: remoteKey,
+                  isSaved: isSaved,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    ref
+                        .read(tasteRadioSeedProvider.notifier)
+                        .setSeed(
+                          seed: item,
+                          cloudType: account.cloudType,
+                          mood: TasteRadioMood.moreLikeThis,
+                        );
+                    unawaited(
+                      ref
+                          .read(playbackControllerProvider.notifier)
+                          .playTracks(
+                            queue,
+                            startIndex: i,
+                            seedRelatedRadio: true,
+                            queueContextId: 'home:suggested',
+                          ),
+                    );
+                  },
+                  onSave: () async {
+                    HapticFeedback.selectionClick();
+                    final Track saved = await ref
+                        .read(libraryRepositoryProvider)
+                        .addOnlineTrack(
+                          cloudAccountId: account.id,
+                          cloudType: account.cloudType,
+                          track: item,
+                          inLibrary: false,
+                        );
+                    await triggerPlaylistBackupBestEffort(
+                      ref,
+                      account.cloudType,
+                    );
+                    if (!context.mounted) return;
+                    await showAddToPlaylistSheet(
+                      context,
+                      ref,
+                      tracks: <Track>[saved],
+                      cloudType: account.cloudType,
+                    );
+                  },
+                ),
+              );
+            }, childCount: items.length),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SuggestedTrackRow extends ConsumerWidget {
+  const _SuggestedTrackRow({
+    required this.item,
+    required this.remoteIdKey,
+    required this.isSaved,
+    required this.onTap,
+    required this.onSave,
+  });
+
+  final OnlineTrackResult item;
+  final String remoteIdKey;
+  final bool isSaved;
+  final VoidCallback onTap;
+  final VoidCallback onSave;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ({String? remoteFileId, bool isPlaying}) state = ref.watch(
+      playbackControllerProvider.select(
+        (s) => (
+          remoteFileId: s.currentTrack?.remoteFileId,
+          isPlaying: s.isPlaying,
+        ),
+      ),
+    );
+    final bool isActive = state.remoteFileId == remoteIdKey;
+    final String artistText = item.artist?.trim().isNotEmpty == true
+        ? item.artist!.trim()
+        : 'Song';
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Material(
+        color: isActive
+            ? Colors.white.withValues(alpha: 0.08)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Row(
+              children: <Widget>[
+                Stack(
+                  alignment: Alignment.center,
+                  children: <Widget>[
+                    OnlineTrackArtwork(
+                      artworkUrl: item.artworkUrl,
+                      size: 52,
+                      borderRadius: 8,
+                    ),
+                    if (isActive)
+                      Container(
+                        width: 52,
+                        height: 52,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Center(
+                          child: AnimatedMiniEqualizer(
+                            isPlaying: state.isPlaying,
+                            size: 16,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AuroraColors.studioWhite,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        artistText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AuroraColors.coolGrey,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: isSaved
+                      ? 'Saved in collection'
+                      : 'Add to Playlists or Favorites',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onSave,
+                  icon: Icon(
+                    isSaved ? FluteIcons.checkCircle : FluteIcons.addCircle,
+                    color: isSaved
+                        ? AuroraColors.statusEmerald
+                        : AuroraColors.coolGrey,
+                    size: 22,
+                  ),
+                ),
+              ],
             ),
           ),
         ),

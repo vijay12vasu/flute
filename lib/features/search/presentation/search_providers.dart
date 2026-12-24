@@ -23,11 +23,117 @@ final StreamProvider<List<RecentSearchItem>> recentSearchItemsProvider =
           ref.watch(recentSearchRepositoryProvider).watchRecentEntries(),
     );
 
-/// Fetches Trending Now tracks surfaced on the empty Search screen.
-final FutureProvider<List<OnlineTrackResult>> trendingTracksProvider =
-    FutureProvider<List<OnlineTrackResult>>(
-      (Ref ref) =>
-          ref.watch(onlineMusicProvider).fetchTrendingTracks(limit: 16),
+/// Injectable clock used to test Trending staleness thresholds deterministically.
+@visibleForTesting
+final Provider<DateTime Function()> trendingClockProvider =
+    Provider<DateTime Function()>((_) => DateTime.now);
+
+/// Self-updating Trending Now controller with 15-minute staleness tracking and
+/// stale-while-revalidate background refreshes.
+class TrendingTracksController extends AsyncNotifier<List<OnlineTrackResult>> {
+  /// Creates a [TrendingTracksController], optionally seeded for tests.
+  TrendingTracksController({this.seedTracks});
+
+  static const Duration staleThreshold = Duration(minutes: 15);
+
+  final List<OnlineTrackResult>? seedTracks;
+  DateTime? _lastFetchedAt;
+  Future<void>? _inFlightRefresh;
+  bool _needsRecoveryRetry = false;
+  bool _disposed = false;
+
+  DateTime Function() get _now => ref.read(trendingClockProvider);
+
+  /// Timestamp of the last non-empty Trending Now fetch.
+  DateTime? get lastFetchedAt => _lastFetchedAt;
+
+  /// Whether cached Trending Now data is absent or at least 15 minutes old.
+  bool get isStale {
+    final DateTime? fetchedAt = _lastFetchedAt;
+    if (fetchedAt == null) return true;
+    return _now().difference(fetchedAt) >= staleThreshold;
+  }
+
+  @override
+  Future<List<OnlineTrackResult>> build() async {
+    _disposed = false;
+    ref.onDispose(() => _disposed = true);
+    if (seedTracks != null) {
+      _lastFetchedAt = _now();
+      _needsRecoveryRetry = false;
+      return seedTracks!;
+    }
+    final OnlineMusicProvider provider = ref.watch(onlineMusicProvider);
+    try {
+      final List<OnlineTrackResult> items = await provider.fetchTrendingTracks(
+        limit: 16,
+      );
+      if (items.isNotEmpty) {
+        _lastFetchedAt = _now();
+        _needsRecoveryRetry = false;
+      } else {
+        _lastFetchedAt = null;
+        _needsRecoveryRetry = true;
+      }
+      return items;
+    } catch (_) {
+      _lastFetchedAt = null;
+      _needsRecoveryRetry = true;
+      return const <OnlineTrackResult>[];
+    }
+  }
+
+  /// Refreshes Trending Now in the background when stale (or when [force] is
+  /// true), keeping currently displayed tracks visible and preserving them if
+  /// the background request fails or returns empty.
+  Future<void> refreshIfStale({bool force = false}) async {
+    if (seedTracks != null || _disposed) {
+      return;
+    }
+    if (_inFlightRefresh != null) {
+      return _inFlightRefresh!;
+    }
+    final List<OnlineTrackResult> current =
+        state.value ?? const <OnlineTrackResult>[];
+    if (!force && !isStale && (current.isNotEmpty || !_needsRecoveryRetry)) {
+      return;
+    }
+    final Future<void> task = _runStaleRefresh(current);
+    _inFlightRefresh = task;
+    try {
+      await task;
+    } finally {
+      if (identical(_inFlightRefresh, task)) {
+        _inFlightRefresh = null;
+      }
+    }
+  }
+
+  Future<void> _runStaleRefresh(List<OnlineTrackResult> current) async {
+    try {
+      final List<OnlineTrackResult> fresh = await ref
+          .read(onlineMusicProvider)
+          .fetchTrendingTracks(limit: 16, forceRefresh: true);
+      if (_disposed) return;
+      if (fresh.isNotEmpty) {
+        _lastFetchedAt = _now();
+        _needsRecoveryRetry = false;
+        state = AsyncData<List<OnlineTrackResult>>(fresh);
+      } else {
+        _needsRecoveryRetry = current.isEmpty;
+      }
+    } catch (_) {
+      if (_disposed) return;
+      _needsRecoveryRetry = current.isEmpty;
+    }
+  }
+}
+
+/// Self-updating Trending Now tracks surfaced on the empty Search screen.
+final AsyncNotifierProvider<TrendingTracksController, List<OnlineTrackResult>>
+trendingTracksProvider =
+    AsyncNotifierProvider<TrendingTracksController, List<OnlineTrackResult>>(
+      TrendingTracksController.new,
     );
 
 /// Immutable paginated & progressive-streaming UI state for Online Search.

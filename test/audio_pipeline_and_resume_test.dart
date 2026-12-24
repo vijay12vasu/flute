@@ -346,27 +346,29 @@ class _AudioPipelineOnlineProvider
   }) async => const <OnlineTrackResult>[];
 
   @override
-  Future<List<OnlineTrackResult>> fetchTrendingTracks({int limit = 20}) async =>
-      const <OnlineTrackResult>[
-        OnlineTrackResult(
-          providerId: OnlineSourceProviders.jiosaavn,
-          remoteId: 'trend_1',
-          title: 'Starboy',
-          artist: 'The Weeknd',
-          album: 'Starboy',
-          durationMs: 230000,
-          encryptedMediaUrl: 'enc-starboy',
-        ),
-        OnlineTrackResult(
-          providerId: OnlineSourceProviders.jiosaavn,
-          remoteId: 'trend_2',
-          title: 'Blinding Lights',
-          artist: 'The Weeknd',
-          album: 'After Hours',
-          durationMs: 200000,
-          encryptedMediaUrl: 'enc-blinding',
-        ),
-      ];
+  Future<List<OnlineTrackResult>> fetchTrendingTracks({
+    int limit = 20,
+    bool forceRefresh = false,
+  }) async => const <OnlineTrackResult>[
+    OnlineTrackResult(
+      providerId: OnlineSourceProviders.jiosaavn,
+      remoteId: 'trend_1',
+      title: 'Starboy',
+      artist: 'The Weeknd',
+      album: 'Starboy',
+      durationMs: 230000,
+      encryptedMediaUrl: 'enc-starboy',
+    ),
+    OnlineTrackResult(
+      providerId: OnlineSourceProviders.jiosaavn,
+      remoteId: 'trend_2',
+      title: 'Blinding Lights',
+      artist: 'The Weeknd',
+      album: 'After Hours',
+      durationMs: 200000,
+      encryptedMediaUrl: 'enc-blinding',
+    ),
+  ];
 
   @override
   Future<PastedLinkResolution> resolvePastedLink(String rawUrl) async =>

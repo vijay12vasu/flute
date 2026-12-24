@@ -225,6 +225,9 @@ class FluteAudioHandler extends BaseAudioHandler
   _VerifiedFailoverSession? _failoverSession;
   ProgressiveRamAudioSource? _activeRamAudioSource;
   bool _wantPlaying = false;
+  bool? _optimisticPlaying;
+  DateTime? _optimisticPlayingUntil;
+  int _playPauseRevision = 0;
   bool _canRetryNetwork = false;
   double _playbackSpeed = 1.0;
   int _crossfadeSeconds = 0;
@@ -806,19 +809,30 @@ class FluteAudioHandler extends BaseAudioHandler
     return const <MediaItem>[];
   }
 
+  void _setOptimisticPlaying(bool? value) {
+    _optimisticPlaying = value;
+    _optimisticPlayingUntil = value == null
+        ? null
+        : DateTime.now().add(const Duration(milliseconds: 500));
+  }
+
   @override
   Future<void> play() async {
     final PlayableTrack? track = _queueManager.currentTrack;
     if (track == null) {
       return;
     }
+    final int playPauseRev = ++_playPauseRevision;
     _wantPlaying = true;
     _userPaused = false;
     _errorMessage = null;
     _canRetryNetwork = false;
+    _setOptimisticPlaying(true);
+    _emitState();
     final int generation = _loadGeneration;
-    await _player.setVolume(1.0);
-    if (generation != _loadGeneration ||
+    unawaited(_player.setVolume(1.0).catchError((Object _) {}));
+    if (playPauseRev != _playPauseRevision ||
+        generation != _loadGeneration ||
         _queueManager.currentTrack?.playbackKey != track.playbackKey) {
       return;
     }
@@ -834,43 +848,92 @@ class FluteAudioHandler extends BaseAudioHandler
     if (_player.processingState == FluteProcessingState.completed) {
       await _player.seek(Duration.zero);
     }
-    if (generation != _loadGeneration ||
+    if (playPauseRev != _playPauseRevision ||
+        generation != _loadGeneration ||
         _loadedPlaybackKey != track.playbackKey) {
       return;
     }
-    unawaited(_player.play());
-    _emitState();
+    try {
+      await _serializePlayerOperation<void>(() async {
+        if (playPauseRev != _playPauseRevision ||
+            generation != _loadGeneration ||
+            _loadedPlaybackKey != track.playbackKey) {
+          return;
+        }
+        await _player.play();
+      });
+    } catch (_) {
+      if (playPauseRev == _playPauseRevision) {
+        _setOptimisticPlaying(null);
+        _wantPlaying = _player.playing;
+        _emitState();
+      }
+      rethrow;
+    }
+    if (playPauseRev == _playPauseRevision) {
+      _emitState();
+    }
   }
 
   @override
   Future<void> pause() async {
+    final int playPauseRev = ++_playPauseRevision;
     final int generation = ++_loadGeneration;
     _userPaused = true;
-    await _pausePlayerNow(generation);
+    await _pausePlayerNow(
+      generation,
+      playPauseRev: playPauseRev,
+      propagateError: true,
+    );
   }
 
   /// Pauses for a route/focus interruption while preserving the user's intent.
   Future<void> pauseForInterruption() async {
+    final int playPauseRev = ++_playPauseRevision;
     final int generation = ++_loadGeneration;
-    await _pausePlayerNow(generation);
+    await _pausePlayerNow(
+      generation,
+      playPauseRev: playPauseRev,
+      propagateError: false,
+    );
   }
 
-  Future<void> _pausePlayerNow(int generation) async {
+  Future<void> _pausePlayerNow(
+    int generation, {
+    int? playPauseRev,
+    bool propagateError = false,
+  }) async {
     _wantPlaying = false;
+    _setOptimisticPlaying(false);
     _cancelStallWatchdog();
     _cancelReconnectTimer();
-    await _stopPreview();
-    if (generation != _loadGeneration) return;
+    _emitState();
+    unawaited(_stopPreview().catchError((Object _) {}));
     try {
-      await _player.pause();
+      await _serializePlayerOperation<void>(() async {
+        if (generation != _loadGeneration ||
+            (playPauseRev != null && playPauseRev != _playPauseRevision)) {
+          return;
+        }
+        await _player.pause();
+      });
     } catch (_) {
-      // Keep the user intent/state authoritative if native pause already failed.
+      if (propagateError &&
+          (playPauseRev == null || playPauseRev == _playPauseRevision)) {
+        _setOptimisticPlaying(null);
+        _wantPlaying = _player.playing;
+        _emitState();
+        rethrow;
+      }
     } finally {
-      try {
-        if (generation == _loadGeneration) await _player.setVolume(1.0);
-      } catch (_) {}
+      if (generation == _loadGeneration) {
+        unawaited(_player.setVolume(1.0).catchError((Object _) {}));
+      }
     }
-    if (generation != _loadGeneration) return;
+    if (generation != _loadGeneration ||
+        (playPauseRev != null && playPauseRev != _playPauseRevision)) {
+      return;
+    }
     _emitState();
     _persistNow();
   }
@@ -1879,6 +1942,9 @@ class FluteAudioHandler extends BaseAudioHandler
   }
 
   void _onPlayingChanged(bool playing) {
+    if (_optimisticPlaying != null && playing == _optimisticPlaying) {
+      _setOptimisticPlaying(null);
+    }
     if (playing) {
       _listeningSegmentTrack ??= _queueManager.currentTrack;
       _listeningSegmentStartedAt ??= DateTime.now();
@@ -2626,7 +2692,15 @@ class FluteAudioHandler extends BaseAudioHandler
         : _player.position;
     final Duration buffered = _player.bufferedPosition;
     final Duration? duration = _player.duration ?? current?.duration;
-    final bool isPlaying = _player.playing;
+    bool isPlaying = _player.playing;
+    if (_optimisticPlaying != null && _errorMessage == null) {
+      final DateTime? until = _optimisticPlayingUntil;
+      if (until != null && DateTime.now().isBefore(until)) {
+        isPlaying = _optimisticPlaying!;
+      } else {
+        _setOptimisticPlaying(null);
+      }
+    }
 
     _snapshot = FlutePlaybackSnapshot(
       currentTrack: current,

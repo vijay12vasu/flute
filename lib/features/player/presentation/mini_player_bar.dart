@@ -42,9 +42,6 @@ class _MiniPlayerBarState extends ConsumerState<MiniPlayerBar> {
       playbackControllerProvider.select(
         (s) => (
           currentTrack: s.currentTrack,
-          isPlaying: s.isPlaying,
-          processingState: s.processingState,
-          canRetryNetwork: s.canRetryNetwork,
           errorMessage: s.errorMessage,
           duration: s.duration,
         ),
@@ -60,9 +57,6 @@ class _MiniPlayerBarState extends ConsumerState<MiniPlayerBar> {
       playbackControllerProvider.notifier,
     );
     final Duration? total = snapshot.duration;
-    final bool isBusy =
-        snapshot.processingState == FluteProcessingState.loading ||
-        snapshot.processingState == FluteProcessingState.buffering;
     final Color? artAccent = ref
         .watch(artworkAccentColorProvider(track.artworkUrl))
         .value;
@@ -223,39 +217,7 @@ class _MiniPlayerBarState extends ConsumerState<MiniPlayerBar> {
                               ),
                             ),
                             const SizedBox(width: 4),
-                            if (snapshot.canRetryNetwork)
-                              AuroraIconCapsule(
-                                tooltip: 'Retry Playback',
-                                icon: Icons.refresh_rounded,
-                                size: 38,
-                                iconSize: 21,
-                                onPressed: controller.retryPlayback,
-                              )
-                            else if (isBusy)
-                              const Padding(
-                                padding: EdgeInsets.symmetric(horizontal: 10),
-                                child: SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              )
-                            else
-                              AuroraIconCapsule(
-                                tooltip: snapshot.isPlaying ? 'Pause' : 'Play',
-                                icon: FluteIcons.play,
-                                iconWidget: MorphingPlayPauseIcon(
-                                  isPlaying: snapshot.isPlaying,
-                                  size: 23,
-                                ),
-                                size: 38,
-                                iconSize: 23,
-                                onPressed: () =>
-                                    unawaited(controller.togglePlayPause()),
-                              ),
+                            const _MiniPlayerPlayPauseAction(),
                             IconButton(
                               tooltip: 'Next Track',
                               visualDensity: VisualDensity.compact,
@@ -284,6 +246,71 @@ class _MiniPlayerBarState extends ConsumerState<MiniPlayerBar> {
                   ],
                 ),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _MiniPlayerPlayPauseAction extends ConsumerWidget {
+  const _MiniPlayerPlayPauseAction();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ({bool isPlaying, bool isBusy, bool canRetryNetwork}) state = ref
+        .watch(
+          playbackControllerProvider.select(
+            (s) => (
+              isPlaying: s.isPlaying,
+              isBusy:
+                  s.processingState == FluteProcessingState.loading ||
+                  s.processingState == FluteProcessingState.buffering,
+              canRetryNetwork: s.canRetryNetwork,
+            ),
+          ),
+        );
+    final PlaybackController controller = ref.read(
+      playbackControllerProvider.notifier,
+    );
+
+    if (state.canRetryNetwork) {
+      return AuroraIconCapsule(
+        tooltip: 'Retry Playback',
+        icon: Icons.refresh_rounded,
+        size: 38,
+        iconSize: 21,
+        onPressed: controller.retryPlayback,
+      );
+    }
+    if (state.isBusy) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(horizontal: 10),
+        child: SizedBox(
+          width: 18,
+          height: 18,
+          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+        ),
+      );
+    }
+    return RepaintBoundary(
+      child: AuroraSpringPressable(
+        pressedScale: 0.92,
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => HapticFeedback.selectionClick(),
+          child: AuroraIconCapsule(
+            tooltip: state.isPlaying ? 'Pause' : 'Play',
+            icon: FluteIcons.play,
+            iconWidget: MorphingPlayPauseIcon(
+              isPlaying: state.isPlaying,
+              size: 23,
+            ),
+            size: 38,
+            iconSize: 23,
+            onPressed: () => unawaited(
+              controller.togglePlayPause().catchError((Object _) {}),
             ),
           ),
         ),

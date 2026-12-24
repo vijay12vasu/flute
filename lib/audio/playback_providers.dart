@@ -360,13 +360,27 @@ audioHandlerProvider = Provider<FluteAudioHandler>((Ref ref) {
 /// Riverpod controller exposing reactive [FlutePlaybackSnapshot] state and
 /// playback/queue commands to the UI layer.
 class PlaybackController extends Notifier<FlutePlaybackSnapshot> {
+  int _playPauseSeq = 0;
+  int _inFlightPlayPauseCount = 0;
+  bool? _pendingPlayIntent;
+
   @override
   FlutePlaybackSnapshot build() {
     final FluteAudioHandler handler = ref.watch(audioHandlerProvider);
     final StreamSubscription<FlutePlaybackSnapshot> subscription = handler
         .snapshotStream
         .listen((FlutePlaybackSnapshot snapshot) {
-          state = snapshot;
+          final bool? pending = _pendingPlayIntent;
+          if (pending != null) {
+            if (_inFlightPlayPauseCount == 0 && snapshot.isPlaying == pending) {
+              _pendingPlayIntent = null;
+              state = snapshot;
+            } else {
+              state = snapshot.copyWith(isPlaying: pending);
+            }
+          } else {
+            state = snapshot;
+          }
         });
     ref.onDispose(subscription.cancel);
     return handler.currentSnapshot;
@@ -465,9 +479,21 @@ class PlaybackController extends Notifier<FlutePlaybackSnapshot> {
   }
 
   /// Toggles between playing and paused.
-  Future<void> togglePlayPause() async {
+  Future<void> togglePlayPause() {
     HapticFeedback.selectionClick();
-    final bool nextPlaying = !state.isPlaying;
+    return _applyPlayIntent(!state.isPlaying);
+  }
+
+  /// Starts or resumes playback.
+  Future<void> play() => _applyPlayIntent(true);
+
+  /// Pauses playback.
+  Future<void> pause() => _applyPlayIntent(false);
+
+  Future<void> _applyPlayIntent(bool nextPlaying) async {
+    final int seq = ++_playPauseSeq;
+    _inFlightPlayPauseCount++;
+    _pendingPlayIntent = nextPlaying;
     state = state.copyWith(isPlaying: nextPlaying);
     try {
       if (nextPlaying) {
@@ -476,30 +502,18 @@ class PlaybackController extends Notifier<FlutePlaybackSnapshot> {
         await _handler.pause();
       }
     } catch (_) {
-      state = _handler.currentSnapshot;
+      if (seq == _playPauseSeq) {
+        _pendingPlayIntent = null;
+        state = _handler.currentSnapshot;
+      }
       rethrow;
-    }
-  }
-
-  /// Starts or resumes playback.
-  Future<void> play() async {
-    state = state.copyWith(isPlaying: true);
-    try {
-      await _handler.play();
-    } catch (_) {
-      state = _handler.currentSnapshot;
-      rethrow;
-    }
-  }
-
-  /// Pauses playback.
-  Future<void> pause() async {
-    state = state.copyWith(isPlaying: false);
-    try {
-      await _handler.pause();
-    } catch (_) {
-      state = _handler.currentSnapshot;
-      rethrow;
+    } finally {
+      _inFlightPlayPauseCount = (_inFlightPlayPauseCount - 1).clamp(0, 1 << 20);
+      if (_inFlightPlayPauseCount == 0 &&
+          seq == _playPauseSeq &&
+          _handler.currentSnapshot.isPlaying == nextPlaying) {
+        _pendingPlayIntent = null;
+      }
     }
   }
 

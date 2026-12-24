@@ -514,9 +514,11 @@ void main() {
       await tester.ensureVisible(nowPlayingMoreOptions);
       await tester.pump();
       await tester.tap(nowPlayingMoreOptions);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.tap(find.text('Playback Speed'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('0.85x'), findsOneWidget);
       expect(find.text('1.15x'), findsOneWidget);
       expect(find.text('1.25x'), findsOneWidget);
@@ -619,17 +621,19 @@ void main() {
       await tester.tap(find.byTooltip('Search Playlist'));
       await tester.pumpAndSettle();
       await tester.enterText(
-        find.widgetWithText(TextField, 'Find in Synth Mix...'),
+        find.widgetWithText(TextField, 'Search in this playlist'),
         'Starlight',
       );
-      await tester.pump();
-      expect(find.text('1 match'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('1 of 2 songs'), findsOneWidget);
       expect(find.text('Starlight Pulse'), findsOneWidget);
       expect(find.text('Midnight Horizon'), findsNothing);
 
       await tester.tap(find.byTooltip('Clear playlist search'));
       await tester.pump();
       expect(find.text('Midnight Horizon'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
 
       // 2. Find Alternate Source swaps Midnight Horizon's YouTube stream -> JioSaavn
       await tester.tap(find.byTooltip('Playlist song options').first);

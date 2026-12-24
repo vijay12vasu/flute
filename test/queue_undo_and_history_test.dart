@@ -7,7 +7,9 @@ import 'package:flute/audio/stream_source_resolver.dart';
 import 'package:flute/cloud_providers/cloud_models.dart';
 import 'package:flute/core/database/app_database.dart';
 import 'package:flute/core/database/playlist_repository.dart';
+import 'package:flute/core/network/connectivity_service.dart';
 import 'package:flute/core/providers/app_providers.dart';
+import 'package:flute/core/providers/connectivity_providers.dart';
 import 'package:flute/features/home/presentation/home_screen.dart';
 import 'package:flute/features/playlists/presentation/playlist_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -85,6 +87,17 @@ class _Player implements AudioPlayerAdapter {
   Future<void> dispose() async {}
 }
 
+class _OfflineConnectivity implements ConnectivityService {
+  @override
+  Future<bool> checkOnline() async => false;
+
+  @override
+  void dispose() {}
+
+  @override
+  Stream<bool> get onStatusChanged => const Stream<bool>.empty();
+}
+
 class _TestPlaybackController extends PlaybackController {
   @override
   FlutePlaybackSnapshot build() => const FlutePlaybackSnapshot();
@@ -135,7 +148,7 @@ void main() {
     },
   );
 
-  testWidgets('Home history opens cleanly at 360x640', (
+  testWidgets('Home removes Listening History button cleanly at 360x640', (
     WidgetTester tester,
   ) async {
     tester.view.physicalSize = const Size(360, 640);
@@ -166,6 +179,9 @@ void main() {
           mostPlayedTracksProvider(account.id).overrideWith(
             (Ref ref) => Stream<List<Track>>.value(const <Track>[]),
           ),
+          connectivityServiceProvider.overrideWithValue(
+            _OfflineConnectivity(),
+          ),
           playbackControllerProvider.overrideWith(_TestPlaybackController.new),
         ],
         child: MaterialApp(
@@ -180,12 +196,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byTooltip('Listening History'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-
-    await tester.tap(find.byTooltip('Listening History'));
-    await tester.pumpAndSettle();
-    expect(find.text('Listening History'), findsOneWidget);
+    expect(find.byTooltip('Listening History'), findsNothing);
+    expect(find.text('Listening History'), findsNothing);
+    expect(find.byTooltip('Account & Settings'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

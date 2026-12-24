@@ -886,12 +886,7 @@ class _FullScreenCinematicLyricsViewState
   Widget build(BuildContext context) {
     final snapshot = ref.watch(
       playbackControllerProvider.select(
-        (s) => (
-          track: s.currentTrack,
-          duration: s.duration,
-          isPlaying: s.isPlaying,
-          processingState: s.processingState,
-        ),
+        (s) => (track: s.currentTrack, duration: s.duration),
       ),
     );
     final PlayableTrack? track = snapshot.track ?? widget.initialTrack;
@@ -940,9 +935,6 @@ class _FullScreenCinematicLyricsViewState
         ref.watch(artworkAccentColorProvider(track?.artworkUrl)).value ??
         AuroraColors.studioWhite;
     final EdgeInsets safePadding = MediaQuery.paddingOf(context);
-    final bool isBusy =
-        snapshot.processingState == FluteProcessingState.loading ||
-        snapshot.processingState == FluteProcessingState.buffering;
     final List<String> fullSourceLines = resolvedLyrics == null
         ? const <String>[]
         : (resolvedLyrics.hasSynced
@@ -1313,50 +1305,7 @@ class _FullScreenCinematicLyricsViewState
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: <Widget>[
-                  Center(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: BackdropFilter(
-                        filter: ui.ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                        child: Material(
-                          color: Colors.white.withValues(alpha: 0.16),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(999),
-                            side: BorderSide(
-                              color: Colors.white.withValues(alpha: 0.24),
-                            ),
-                          ),
-                          child: SizedBox(
-                            width: 52,
-                            height: 52,
-                            child: IconButton(
-                              tooltip: snapshot.isPlaying ? 'Pause' : 'Play',
-                              onPressed: () {
-                                HapticFeedback.selectionClick();
-                                ref
-                                    .read(playbackControllerProvider.notifier)
-                                    .togglePlayPause();
-                              },
-                              icon: isBusy
-                                  ? const SizedBox(
-                                      width: 20,
-                                      height: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.2,
-                                        color: Colors.white,
-                                      ),
-                                    )
-                                  : MorphingPlayPauseIcon(
-                                      isPlaying: snapshot.isPlaying,
-                                      size: 28,
-                                      color: Colors.white,
-                                    ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
+                  const Center(child: _LyricsPlayPauseButton()),
                   const SizedBox(height: 10),
                   _FullScreenLyricsProgressLine(accent: accent),
                 ],
@@ -2245,6 +2194,71 @@ class _UnavailableLyricsView extends StatelessWidget {
               ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LyricsPlayPauseButton extends ConsumerWidget {
+  const _LyricsPlayPauseButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ({bool isPlaying, bool isBusy}) state = ref.watch(
+      playbackControllerProvider.select(
+        (s) => (
+          isPlaying: s.isPlaying,
+          isBusy:
+              s.processingState == FluteProcessingState.loading ||
+              s.processingState == FluteProcessingState.buffering,
+        ),
+      ),
+    );
+    final PlaybackController controller = ref.read(
+      playbackControllerProvider.notifier,
+    );
+
+    return RepaintBoundary(
+      child: AuroraSpringPressable(
+        pressedScale: 0.92,
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) => HapticFeedback.selectionClick(),
+          child: Material(
+            color: const Color(0xE81C1C22),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(999),
+              side: BorderSide(
+                color: Colors.white.withValues(alpha: 0.18),
+                width: 0.85,
+              ),
+            ),
+            child: SizedBox(
+              width: 52,
+              height: 52,
+              child: IconButton(
+                tooltip: state.isPlaying ? 'Pause' : 'Play',
+                onPressed: () => unawaited(
+                  controller.togglePlayPause().catchError((Object _) {}),
+                ),
+                icon: state.isBusy
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : MorphingPlayPauseIcon(
+                        isPlaying: state.isPlaying,
+                        size: 28,
+                        color: Colors.white,
+                      ),
+              ),
+            ),
+          ),
         ),
       ),
     );

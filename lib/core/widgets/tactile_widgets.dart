@@ -23,7 +23,7 @@ class MorphingPlayPauseIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
     tween: Tween<double>(begin: isPlaying ? 1 : 0, end: isPlaying ? 1 : 0),
-    duration: const Duration(milliseconds: 220),
+    duration: const Duration(milliseconds: 140),
     curve: Curves.easeOutCubic,
     builder: (BuildContext context, double value, Widget? child) =>
         AnimatedIcon(

@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.1.0 (2026-12-24)
+- Redesigned UI on an obsidian `#0C0C0E` palette with artwork-driven ambient washes, matte tonal surfaces, and offline bundled **Plus Jakarta Sans** typography (Pure Black `#000000` AMOLED preserved)
+- Added motion and layout polish: rounded-corner drag-to-dismiss on Now Playing, floating scrubber timestamp pill, artwork crossfades, sliding 3-tab dock pill, collapsing pinned headers on Playlist Detail and Artist screens, status-bar scroll scrims, stepped Full-Screen Lyrics focus hierarchy, unified bottom sheets, and refreshed Onboarding
+- Removed Listening History from Home while keeping Queue Undo intact
+- Upgraded in-playlist Search with a `44px` matte field, `100ms` debounced filtering, memoized track indexing, `X of Y songs` counter, and a `No matching songs` state with `Clear search`
+- Added activity-based **Suggested for you** new-song recommendations on Home (20-minute cache, excludes already-saved/played tracks, manual refresh button)
+- Added a dedicated `MoodDetailScreen` so tapping mood cards on Home or Search opens the song list instead of auto-playing
+- Made Play / Pause faster across the app by removing the blocking pause volume ramp, adding optimistic `isPlaying` updates with rapid-tap race guards, and isolating `RepaintBoundary` Play / Pause controls
+- Added automatic background refresh for **Trending now** on Search (15-minute stale-while-revalidate on app resume, active foreground timer, tab return, and connectivity recovery)
+
 ## v1.0.3 (2026-12-23)
 - Updated the empty Search screen layout so **Recent played** appears above **Trending now**, collapsing cleanly without blank space when recent history is empty
 

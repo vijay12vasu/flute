@@ -21,6 +21,7 @@ import 'package:flute/core/network/connectivity_service.dart';
 import 'package:flute/core/providers/app_providers.dart';
 import 'package:flute/core/providers/connectivity_providers.dart';
 import 'package:flute/features/home/presentation/home_screen.dart';
+import 'package:flute/features/home/presentation/mood_detail_screen.dart';
 import 'package:flute/features/player/presentation/mini_player_bar.dart';
 import 'package:flute/features/search/presentation/search_screen.dart';
 import 'package:flute/main.dart';
@@ -132,6 +133,33 @@ class _MoodOnlineMusicProvider implements OnlineMusicProvider {
     OnlineSearchSourceFilter sourceFilter = OnlineSearchSourceFilter.all,
   }) async {
     searchedQueries.add(query);
+    if (query.toLowerCase().contains('best songs')) {
+      return const OnlineSearchPage(
+        items: <OnlineTrackResult>[
+          OnlineTrackResult(
+            providerId: OnlineSourceProviders.jiosaavn,
+            remoteId: 'search-only-77',
+            title: 'Playlist Only Search Hit',
+            artist: 'Luna Echo',
+            album: 'Night Drive',
+            durationMs: 185000,
+            encryptedMediaUrl: 'enc-search-only-77',
+          ),
+          OnlineTrackResult(
+            providerId: OnlineSourceProviders.jiosaavn,
+            remoteId: 'fresh-sky-1',
+            title: 'Fresh Sky Anthem',
+            artist: 'Luna Echo',
+            album: 'Skyward',
+            durationMs: 204000,
+            encryptedMediaUrl: 'enc-fresh-sky-1',
+          ),
+        ],
+        page: 1,
+        hasMore: false,
+        total: 2,
+      );
+    }
     return const OnlineSearchPage(
       items: <OnlineTrackResult>[
         OnlineTrackResult(
@@ -537,6 +565,36 @@ void main() {
           )
           .first;
       await tester.scrollUntilVisible(
+        find.text('Suggested for you'),
+        160,
+        scrollable: homeScrollable,
+      );
+      expect(find.text('Suggested for you'), findsOneWidget);
+      expect(find.text('Based on Luna Echo'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Fresh Sky Anthem'),
+        120,
+        scrollable: homeScrollable,
+      );
+      final Finder suggestedList = find.byKey(
+        const ValueKey<String>('home_suggested_list'),
+      );
+      expect(
+        find.descendant(
+          of: suggestedList,
+          matching: find.text('Fresh Sky Anthem'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: suggestedList,
+          matching: find.text('Playlist Only Search Hit'),
+        ),
+        findsNothing,
+      );
+
+      await tester.scrollUntilVisible(
         find.text('Jump back in'),
         160,
         scrollable: homeScrollable,
@@ -547,12 +605,28 @@ void main() {
         -160,
         scrollable: homeScrollable,
       );
+      await tester.ensureVisible(find.text('Chill'));
+      await tester.pumpAndSettle();
 
-      // Tapping Mood chip launches instant online mix + Mini-Player
+      // Tapping Mood chip navigates to MoodDetailScreen WITHOUT auto-playing
       await tester.tap(find.text('Chill'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MoodDetailScreen), findsOneWidget);
+      expect(find.text('Chill Sunset Breeze'), findsOneWidget);
+      expect(player.playing, isFalse);
+      expect(
+        find.descendant(
+          of: find.byType(MiniPlayerBar),
+          matching: find.text('Chill Sunset Breeze'),
+        ),
+        findsNothing,
+      );
+
+      // Tapping Play All starts the mood queue with MiniPlayerBar docked cleanly
+      await tester.tap(find.text('Play All'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-      expect(onlineMusic.searchedQueries, <String>['Luna Echo English chill']);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(player.playing, isTrue);
       expect(
         find.descendant(
           of: find.byType(MiniPlayerBar),
@@ -560,6 +634,10 @@ void main() {
         ),
         findsOneWidget,
       );
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.byType(MoodDetailScreen), findsNothing);
 
       // 1-tap search bar switches to Search tab
       await tester.drag(homeScrollable, const Offset(0, 500));

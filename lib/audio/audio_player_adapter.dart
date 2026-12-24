@@ -466,7 +466,7 @@ class JustAudioPlayerAdapter
   /// Creates a [JustAudioPlayerAdapter].
   JustAudioPlayerAdapter({
     AudioPlayer? player,
-    this.fadeDuration = const Duration(milliseconds: 250),
+    this.fadeDuration = Duration.zero,
     this.sourceLoadTimeout = const Duration(seconds: 6),
   }) : _loudnessEnhancer = AndroidLoudnessEnhancer() {
     _player =
@@ -489,8 +489,6 @@ class JustAudioPlayerAdapter
           ),
         );
   }
-
-  static const int _fadeSteps = 10;
 
   late final AudioPlayer _player;
   final AndroidLoudnessEnhancer _loudnessEnhancer;
@@ -627,15 +625,9 @@ class JustAudioPlayerAdapter
   @override
   Future<void> pause() async {
     final int token = ++_fadeToken;
-    if (_player.playing && fadeDuration > Duration.zero) {
-      await _rampVolume(from: _targetVolume, to: 0.0, token: token);
-      if (token != _fadeToken) {
-        return;
-      }
-    }
     await _player.pause();
-    if (token == _fadeToken) {
-      await _player.setVolume(_targetVolume);
+    if (fadeDuration > Duration.zero && token == _fadeToken) {
+      unawaited(_player.setVolume(_targetVolume).catchError((Object _) {}));
     }
   }
 
@@ -682,30 +674,6 @@ class JustAudioPlayerAdapter
   Future<void> dispose() async {
     _fadeToken += 1;
     await _player.dispose();
-  }
-
-  Future<void> _rampVolume({
-    required double from,
-    required double to,
-    required int token,
-  }) async {
-    final int stepDelayMs = math.max(
-      1,
-      fadeDuration.inMilliseconds ~/ _fadeSteps,
-    );
-    for (int i = 1; i <= _fadeSteps; i++) {
-      await Future<void>.delayed(Duration(milliseconds: stepDelayMs));
-      if (token != _fadeToken) {
-        return;
-      }
-      final double t = i / _fadeSteps;
-      // Smooth ease-in-out curve for imperceptible click-free transitions.
-      final double eased = t < 0.5
-          ? 2 * t * t
-          : 1 - math.pow(-2 * t + 2, 2) / 2;
-      final double v = (from + (to - from) * eased).clamp(0.0, 1.0);
-      await _player.setVolume(v);
-    }
   }
 
   FluteProcessingState _mapProcessingState(ProcessingState state) {

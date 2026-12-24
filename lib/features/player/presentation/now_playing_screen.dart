@@ -395,8 +395,6 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         (s) => (
           currentTrack: s.currentTrack,
           queueLength: s.queue.length,
-          processingState: s.processingState,
-          isPlaying: s.isPlaying,
           duration: s.duration,
           shuffleEnabled: s.shuffleEnabled,
           repeatMode: s.repeatMode,
@@ -459,9 +457,6 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final double totalMs =
         (snapshot.duration?.inMilliseconds ?? track?.durationMs ?? 0)
             .toDouble();
-    final bool isBusy =
-        snapshot.processingState == FluteProcessingState.loading ||
-        snapshot.processingState == FluteProcessingState.buffering;
 
     final List<String> parsedArtists = NowPlayingScreen.parseArtists(
       track?.artist,
@@ -765,151 +760,133 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                         ? const Duration(milliseconds: 180)
                                         : Duration.zero,
                                     curve: Curves.easeOutCubic,
-                                    child: AnimatedScale(
-                                      scale: snapshot.isPlaying ? 1.0 : 0.94,
-                                      duration: const Duration(
-                                        milliseconds: 200,
-                                      ),
-                                      curve: Curves.easeOutCubic,
-                                      child: AnimatedOpacity(
-                                        opacity: snapshot.isPlaying
-                                            ? 1.0
-                                            : 0.84,
-                                        duration: const Duration(
-                                          milliseconds: 200,
-                                        ),
-                                        child: Stack(
-                                          alignment: Alignment.center,
-                                          children: <Widget>[
-                                            Hero(
-                                              tag: 'flute_active_artwork',
-                                              child: Container(
-                                                width: artworkSize,
-                                                height: artworkSize,
-                                                decoration: BoxDecoration(
-                                                  borderRadius:
-                                                      BorderRadius.circular(14),
-                                                  color:
-                                                      theme.colorScheme.surface,
-                                                  boxShadow: <BoxShadow>[
-                                                    BoxShadow(
-                                                      color: Colors.black
-                                                          .withValues(
-                                                            alpha: 0.48,
-                                                          ),
-                                                      blurRadius: 24,
-                                                      offset: const Offset(
-                                                        0,
-                                                        12,
+                                    child: _NowPlayingArtworkPlayState(
+                                      child: Stack(
+                                        alignment: Alignment.center,
+                                        children: <Widget>[
+                                          Hero(
+                                            tag: 'flute_active_artwork',
+                                            child: Container(
+                                              width: artworkSize,
+                                              height: artworkSize,
+                                              decoration: BoxDecoration(
+                                                borderRadius:
+                                                    BorderRadius.circular(14),
+                                                color:
+                                                    theme.colorScheme.surface,
+                                                boxShadow: <BoxShadow>[
+                                                  BoxShadow(
+                                                    color: Colors.black
+                                                        .withValues(
+                                                          alpha: 0.48,
+                                                        ),
+                                                    blurRadius: 24,
+                                                    offset: const Offset(0, 12),
+                                                  ),
+                                                ],
+                                              ),
+                                              child: AnimatedSwitcher(
+                                                duration: const Duration(
+                                                  milliseconds: 260,
+                                                ),
+                                                switchInCurve:
+                                                    Curves.easeOutCubic,
+                                                switchOutCurve:
+                                                    Curves.easeOutCubic,
+                                                transitionBuilder:
+                                                    (
+                                                      Widget child,
+                                                      Animation<double> anim,
+                                                    ) => FadeTransition(
+                                                      opacity: anim,
+                                                      child: ScaleTransition(
+                                                        scale: Tween<double>(
+                                                          begin: 0.96,
+                                                          end: 1.0,
+                                                        ).animate(anim),
+                                                        child: child,
                                                       ),
                                                     ),
-                                                  ],
-                                                ),
-                                                child: AnimatedSwitcher(
-                                                  duration: const Duration(
-                                                    milliseconds: 260,
-                                                  ),
-                                                  switchInCurve:
-                                                      Curves.easeOutCubic,
-                                                  switchOutCurve:
-                                                      Curves.easeOutCubic,
-                                                  transitionBuilder:
-                                                      (
-                                                        Widget child,
-                                                        Animation<double> anim,
-                                                      ) => FadeTransition(
-                                                        opacity: anim,
-                                                        child: ScaleTransition(
-                                                          scale: Tween<double>(
-                                                            begin: 0.96,
-                                                            end: 1.0,
-                                                          ).animate(anim),
-                                                          child: child,
+                                                child:
+                                                    (track?.artworkUrl
+                                                            ?.trim()
+                                                            .isNotEmpty ??
+                                                        false)
+                                                    ? Stack(
+                                                        key: ValueKey<String>(
+                                                          'art-${track!.remoteFileId}-${track.artworkUrl}',
                                                         ),
-                                                      ),
-                                                  child:
-                                                      (track?.artworkUrl
-                                                              ?.trim()
-                                                              .isNotEmpty ??
-                                                          false)
-                                                      ? Stack(
-                                                          key: ValueKey<String>(
-                                                            'art-${track!.remoteFileId}-${track.artworkUrl}',
-                                                          ),
-                                                          fit: StackFit.expand,
-                                                          children: <Widget>[
-                                                            OnlineTrackArtwork(
-                                                              artworkUrl: track
-                                                                  .artworkUrl,
-                                                              size: artworkSize,
-                                                              borderRadius: 14,
-                                                              cacheSize: null,
-                                                              fallbackChild: Container(
-                                                                decoration: BoxDecoration(
-                                                                  borderRadius:
-                                                                      BorderRadius.circular(
-                                                                        14,
-                                                                      ),
-                                                                  color: theme
-                                                                      .colorScheme
-                                                                      .surface,
-                                                                ),
-                                                                child: Icon(
-                                                                  Icons
-                                                                      .music_note_rounded,
-                                                                  size:
-                                                                      artworkSize *
-                                                                      0.36,
-                                                                  color: Colors
-                                                                      .white,
-                                                                ),
+                                                        fit: StackFit.expand,
+                                                        children: <Widget>[
+                                                          OnlineTrackArtwork(
+                                                            artworkUrl: track
+                                                                .artworkUrl,
+                                                            size: artworkSize,
+                                                            borderRadius: 14,
+                                                            cacheSize: null,
+                                                            fallbackChild: Container(
+                                                              decoration: BoxDecoration(
+                                                                borderRadius:
+                                                                    BorderRadius.circular(
+                                                                      14,
+                                                                    ),
+                                                                color: theme
+                                                                    .colorScheme
+                                                                    .surface,
+                                                              ),
+                                                              child: Icon(
+                                                                Icons
+                                                                    .music_note_rounded,
+                                                                size:
+                                                                    artworkSize *
+                                                                    0.36,
+                                                                color: Colors
+                                                                    .white,
                                                               ),
                                                             ),
-                                                            AuroraContrastGuardOverlay(
-                                                              isBrightCover:
-                                                                  isBrightCover,
-                                                              borderRadius: 14,
-                                                            ),
-                                                          ],
-                                                        )
-                                                      : Container(
-                                                          key: ValueKey<String>(
-                                                            'empty-${track?.remoteFileId ?? 'none'}',
                                                           ),
-                                                          decoration: BoxDecoration(
-                                                            borderRadius:
-                                                                BorderRadius.circular(
-                                                                  14,
-                                                                ),
-                                                            color: theme
-                                                                .colorScheme
-                                                                .surface,
+                                                          AuroraContrastGuardOverlay(
+                                                            isBrightCover:
+                                                                isBrightCover,
+                                                            borderRadius: 14,
                                                           ),
-                                                          child: Center(
-                                                            child: Icon(
-                                                              FluteIcons
-                                                                  .musicNote,
-                                                              size:
-                                                                  artworkSize *
-                                                                  0.36,
-                                                              color:
-                                                                  Colors.white,
-                                                            ),
+                                                        ],
+                                                      )
+                                                    : Container(
+                                                        key: ValueKey<String>(
+                                                          'empty-${track?.remoteFileId ?? 'none'}',
+                                                        ),
+                                                        decoration: BoxDecoration(
+                                                          borderRadius:
+                                                              BorderRadius.circular(
+                                                                14,
+                                                              ),
+                                                          color: theme
+                                                              .colorScheme
+                                                              .surface,
+                                                        ),
+                                                        child: Center(
+                                                          child: Icon(
+                                                            FluteIcons
+                                                                .musicNote,
+                                                            size:
+                                                                artworkSize *
+                                                                0.36,
+                                                            color: Colors.white,
                                                           ),
                                                         ),
-                                                ),
+                                                      ),
                                               ),
                                             ),
-                                            if (_showHeartBurst)
-                                              Icon(
-                                                FluteIcons.heartFill,
-                                                size: 68,
-                                                color: AuroraColors
-                                                    .statusEmerald
-                                                    .withValues(alpha: 0.92),
-                                              ),
-                                          ],
-                                        ),
+                                          ),
+                                          if (_showHeartBurst)
+                                            Icon(
+                                              FluteIcons.heartFill,
+                                              size: 68,
+                                              color: AuroraColors.statusEmerald
+                                                  .withValues(alpha: 0.92),
+                                            ),
+                                        ],
                                       ),
                                     ),
                                   ),
@@ -1276,41 +1253,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                       ),
                                     ),
                                   ),
-                                  AuroraSpringPressable(
-                                    pressedScale: 0.94,
-                                    enabled: track != null,
-                                    child: Container(
-                                      width: 64,
-                                      height: 64,
-                                      decoration: const BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: AuroraColors.studioWhite,
-                                      ),
-                                      child: IconButton(
-                                        tooltip: snapshot.isPlaying
-                                            ? 'Pause'
-                                            : 'Play',
-                                        onPressed: track != null
-                                            ? controller.togglePlayPause
-                                            : null,
-                                        icon: isBusy
-                                            ? const SizedBox(
-                                                width: 24,
-                                                height: 24,
-                                                child:
-                                                    CircularProgressIndicator(
-                                                      strokeWidth: 2.5,
-                                                      color: Colors.black,
-                                                    ),
-                                              )
-                                            : MorphingPlayPauseIcon(
-                                                isPlaying: snapshot.isPlaying,
-                                                size: 38,
-                                                color: Colors.black,
-                                              ),
-                                      ),
-                                    ),
-                                  ),
+                                  const _NowPlayingHeroPlayPauseButton(),
                                   GestureDetector(
                                     onLongPress: track == null
                                         ? null
@@ -1669,8 +1612,6 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     required ({
       PlayableTrack? currentTrack,
       int queueLength,
-      FluteProcessingState processingState,
-      bool isPlaying,
       Duration? duration,
       bool shuffleEnabled,
       FluteRepeatMode repeatMode,
@@ -2281,6 +2222,94 @@ class _BelowFoldDiscoverySection extends ConsumerWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _NowPlayingArtworkPlayState extends ConsumerWidget {
+  const _NowPlayingArtworkPlayState({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bool isPlaying = ref.watch(
+      playbackControllerProvider.select((s) => s.isPlaying),
+    );
+    return AnimatedScale(
+      scale: isPlaying ? 1.0 : 0.94,
+      duration: const Duration(milliseconds: 190),
+      curve: Curves.easeOutCubic,
+      child: AnimatedOpacity(
+        opacity: isPlaying ? 1.0 : 0.84,
+        duration: const Duration(milliseconds: 190),
+        child: child,
+      ),
+    );
+  }
+}
+
+class _NowPlayingHeroPlayPauseButton extends ConsumerWidget {
+  const _NowPlayingHeroPlayPauseButton();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ({bool hasTrack, bool isPlaying, bool isBusy}) state = ref.watch(
+      playbackControllerProvider.select(
+        (s) => (
+          hasTrack: s.currentTrack != null,
+          isPlaying: s.isPlaying,
+          isBusy:
+              s.processingState == FluteProcessingState.loading ||
+              s.processingState == FluteProcessingState.buffering,
+        ),
+      ),
+    );
+    final PlaybackController controller = ref.read(
+      playbackControllerProvider.notifier,
+    );
+
+    return RepaintBoundary(
+      child: AuroraSpringPressable(
+        pressedScale: 0.92,
+        enabled: state.hasTrack,
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: state.hasTrack
+              ? (_) => HapticFeedback.selectionClick()
+              : null,
+          child: Container(
+            width: 64,
+            height: 64,
+            decoration: const BoxDecoration(
+              shape: BoxShape.circle,
+              color: AuroraColors.studioWhite,
+            ),
+            child: IconButton(
+              tooltip: state.isPlaying ? 'Pause' : 'Play',
+              onPressed: state.hasTrack
+                  ? () => unawaited(
+                      controller.togglePlayPause().catchError((Object _) {}),
+                    )
+                  : null,
+              icon: state.isBusy
+                  ? const SizedBox(
+                      width: 24,
+                      height: 24,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.5,
+                        color: Colors.black,
+                      ),
+                    )
+                  : MorphingPlayPauseIcon(
+                      isPlaying: state.isPlaying,
+                      size: 38,
+                      color: Colors.black,
+                    ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

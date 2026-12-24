@@ -14,6 +14,7 @@ import '../../../core/database/library_repository.dart';
 import '../../../core/database/playlist_repository.dart';
 import '../../../core/database/recent_search_repository.dart';
 import '../../../core/providers/app_providers.dart';
+import '../../../core/providers/connectivity_providers.dart';
 import '../../../core/services/native_device_features.dart';
 import '../../../core/theme/artwork_accent_extractor.dart';
 import '../../../core/theme/flute_icons.dart';
@@ -27,6 +28,7 @@ import '../../../online_music/online_music_models.dart';
 import '../../../online_music/online_music_provider.dart';
 import '../../../online_music/strict_query_relevance_filter.dart';
 import '../../playlists/presentation/playlist_providers.dart';
+import '../../home/presentation/mood_detail_screen.dart';
 import 'artist_album_screen.dart';
 import 'paste_link_dialog.dart';
 import 'search_providers.dart';
@@ -40,11 +42,13 @@ class SearchScreen extends ConsumerStatefulWidget {
   const SearchScreen({
     super.key,
     required this.account,
+    this.isActiveTab = true,
     this.focusSearchTrigger,
     this.sharedSearchQuery,
   });
 
   final CloudAccount account;
+  final bool isActiveTab;
   final ValueListenable<int>? focusSearchTrigger;
   final ValueListenable<String?>? sharedSearchQuery;
 
@@ -52,7 +56,8 @@ class SearchScreen extends ConsumerStatefulWidget {
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
-class _SearchScreenState extends ConsumerState<SearchScreen> {
+class _SearchScreenState extends ConsumerState<SearchScreen>
+    with WidgetsBindingObserver {
   static const List<({String label, String query})> _browseTiles =
       <({String label, String query})>[
         (label: 'Chill', query: 'chill lo-fi acoustic'),
@@ -70,7 +75,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   final TextEditingController _searchController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
   final FocusNode _searchFocusNode = FocusNode();
-  String? _loadingBrowseLabel;
+  Timer? _trendingRefreshTimer;
   int _radioSeedGeneration = 0;
 
   Future<void> _playSearchTrackWithTasteRadio(
@@ -130,9 +135,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scrollController.addListener(_onScroll);
     widget.focusSearchTrigger?.addListener(_onFocusSearchTrigger);
     widget.sharedSearchQuery?.addListener(_onSharedSearchQuery);
+    _scheduleTrendingTimer();
   }
 
   @override
@@ -146,10 +153,56 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       oldWidget.sharedSearchQuery?.removeListener(_onSharedSearchQuery);
       widget.sharedSearchQuery?.addListener(_onSharedSearchQuery);
     }
+    if (!oldWidget.isActiveTab && widget.isActiveTab) {
+      _scheduleTrendingTimer();
+      unawaited(ref.read(trendingTracksProvider.notifier).refreshIfStale());
+    } else if (oldWidget.isActiveTab && !widget.isActiveTab) {
+      _cancelTrendingTimer();
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _scheduleTrendingTimer();
+      if (widget.isActiveTab) {
+        unawaited(ref.read(trendingTracksProvider.notifier).refreshIfStale());
+      }
+    } else if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _cancelTrendingTimer();
+    }
+  }
+
+  void _cancelTrendingTimer() {
+    _trendingRefreshTimer?.cancel();
+    _trendingRefreshTimer = null;
+  }
+
+  void _scheduleTrendingTimer() {
+    _cancelTrendingTimer();
+    final AppLifecycleState? lifecycle = WidgetsBinding.instance.lifecycleState;
+    final bool isForeground =
+        lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    if (!mounted || !widget.isActiveTab || !isForeground) {
+      return;
+    }
+    _trendingRefreshTimer = Timer(TrendingTracksController.staleThreshold, () {
+      _trendingRefreshTimer = null;
+      if (!mounted || !widget.isActiveTab) {
+        return;
+      }
+      unawaited(ref.read(trendingTracksProvider.notifier).refreshIfStale());
+      _scheduleTrendingTimer();
+    });
   }
 
   @override
   void dispose() {
+    _cancelTrendingTimer();
+    WidgetsBinding.instance.removeObserver(this);
     widget.focusSearchTrigger?.removeListener(_onFocusSearchTrigger);
     widget.sharedSearchQuery?.removeListener(_onSharedSearchQuery);
     _scrollController.removeListener(_onScroll);
@@ -351,56 +404,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
   }
 
-  Future<void> _launchBrowseMix(String label, String query) async {
-    if (_loadingBrowseLabel != null) {
-      return;
-    }
+  void _openBrowseMoodScreen(String label, String query, Color accentColor) {
     HapticFeedback.selectionClick();
-    setState(() => _loadingBrowseLabel = label);
-    try {
-      final OnlineSearchPage page = await ref
-          .read(onlineMusicProvider)
-          .searchSongs(query, limit: 20);
-      if (!mounted) {
-        return;
-      }
-      if (page.items.isEmpty) {
-        showTopFloatingPill(
-          context,
-          message: 'No "$label" mix songs available right now',
-          isError: true,
-        );
-        return;
-      }
-      final List<PlayableTrack> queue = page.items
-          .map(
-            (OnlineTrackResult r) => onlineResultToPlayableTrack(
-              r,
-              cloudType: widget.account.cloudType,
-            ),
-          )
-          .toList(growable: false);
-      await ref.read(playbackControllerProvider.notifier).playTracks(queue);
-      if (mounted) {
-        showTopFloatingPill(
-          context,
-          message: 'Playing $label Mix',
-          icon: Icons.graphic_eq_rounded,
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        showTopFloatingPill(
-          context,
-          message: 'Could not start $label mix: $error',
-          isError: true,
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _loadingBrowseLabel = null);
-      }
-    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MoodDetailScreen(
+          account: widget.account,
+          title: label,
+          query: query,
+          accentColor: accentColor,
+          subtitle: 'Curated studio songs',
+        ),
+      ),
+    );
   }
 
   void _recordClickedTrack(OnlineTrackResult item) {
@@ -592,6 +608,25 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<bool>(
+      connectivityControllerProvider.select(
+        (ConnectivityState s) => s.isOnline,
+      ),
+      (bool? previous, bool next) {
+        if (previous == false && next) {
+          final List<OnlineTrackResult> current =
+              ref.read(trendingTracksProvider).value ??
+              const <OnlineTrackResult>[];
+          if (current.isEmpty) {
+            unawaited(
+              ref
+                  .read(trendingTracksProvider.notifier)
+                  .refreshIfStale(force: true),
+            );
+          }
+        }
+      },
+    );
     final OnlineSearchState searchState = ref.watch(
       onlineSearchControllerProvider,
     );
@@ -1305,7 +1340,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 ];
                 final Color tileBase =
                     editorialPalette[index % editorialPalette.length];
-                final bool busy = _loadingBrowseLabel == tile.label;
                 return RepaintBoundary(
                   child: AuroraSpringPressable(
                     child: ClipRRect(
@@ -1324,8 +1358,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                         child: Material(
                           type: MaterialType.transparency,
                           child: InkWell(
-                            onTap: () =>
-                                _launchBrowseMix(tile.label, tile.query),
+                            onTap: () => _openBrowseMoodScreen(
+                              tile.label,
+                              tile.query,
+                              tileBase,
+                            ),
                             child: SizedBox.expand(
                               child: Stack(
                                 children: <Widget>[
@@ -1390,12 +1427,6 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                                             ),
                                           ),
                                         ),
-                                        if (busy)
-                                          const ShimmerBox(
-                                            width: 22,
-                                            height: 14,
-                                            borderRadius: 7,
-                                          ),
                                       ],
                                     ),
                                   ),

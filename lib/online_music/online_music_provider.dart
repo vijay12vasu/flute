@@ -113,7 +113,10 @@ abstract interface class DiscoverableOnlineMusicProvider {
   Future<OnlineSuggestionBundle> fetchSuggestionBundle(String query);
 
   /// Fetches curated trending chart hits for empty-Search discovery.
-  Future<List<OnlineTrackResult>> fetchTrendingTracks({int limit = 20});
+  Future<List<OnlineTrackResult>> fetchTrendingTracks({
+    int limit = 20,
+    bool forceRefresh = false,
+  });
 }
 
 /// Uniform progressive search helper working for both
@@ -155,11 +158,15 @@ extension ProgressiveOnlineSearchExtension on OnlineMusicProvider {
   }
 
   /// Fetches Trending chart tracks for empty Search, returning empty when unsupported.
-  Future<List<OnlineTrackResult>> fetchTrendingTracks({int limit = 20}) async {
+  Future<List<OnlineTrackResult>> fetchTrendingTracks({
+    int limit = 20,
+    bool forceRefresh = false,
+  }) async {
     final OnlineMusicProvider self = this;
     if (self is DiscoverableOnlineMusicProvider) {
       return (self as DiscoverableOnlineMusicProvider).fetchTrendingTracks(
         limit: limit,
+        forceRefresh: forceRefresh,
       );
     }
     return const <OnlineTrackResult>[];

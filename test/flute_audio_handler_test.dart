@@ -1892,6 +1892,111 @@ void main() {
     expect(player.loadCalls.last.uri.path, '/newpipe-jhol');
     expect(handler.currentSnapshot.isPlaying, isTrue);
   });
+
+  test('optimistic togglePlayPause flips immediately, guards stale stream echoes, rolls back on error, and resolves rapid taps to latest intent', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final _DelayedPlayPausePlayer delayedPlayer = _DelayedPlayPausePlayer();
+    final _FakeStreamResolver delayedResolver = _FakeStreamResolver();
+    final FluteAudioHandler delayedHandler = FluteAudioHandler(
+      streamResolver: delayedResolver,
+      playerAdapter: delayedPlayer,
+    );
+    final ProviderContainer container = ProviderContainer(
+      overrides: [
+        audioHandlerProvider.overrideWith((Ref ref) {
+          ref.onDispose(delayedHandler.dispose);
+          return delayedHandler;
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+
+    await delayedHandler.playTracks(<PlayableTrack>[_track(801)]);
+    expect(container.read(playbackControllerProvider).isPlaying, isTrue);
+
+    // 1. Pause flips synchronously on Frame 0 before delayed adapter finishes
+    delayedPlayer.pauseCompleter = Completer<void>();
+    final Future<void> pauseFuture = container
+        .read(playbackControllerProvider.notifier)
+        .togglePlayPause();
+    expect(container.read(playbackControllerProvider).isPlaying, isFalse);
+
+    // Stale `playingStream(true)` echo mid-transition must NOT flip UI back
+    delayedPlayer.emitPlayingEcho(true);
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(playbackControllerProvider).isPlaying, isFalse);
+
+    delayedPlayer.pauseCompleter!.complete();
+    await pauseFuture;
+    expect(container.read(playbackControllerProvider).isPlaying, isFalse);
+
+    // 2. Adapter error on play() rolls back optimistic UI state cleanly
+    delayedPlayer.playCompleter = Completer<void>();
+    final Future<void> failedPlay = container
+        .read(playbackControllerProvider.notifier)
+        .togglePlayPause();
+    expect(container.read(playbackControllerProvider).isPlaying, isTrue);
+    delayedPlayer.playCompleter!.completeError(StateError('audio focus lost'));
+    await expectLater(failedPlay, throwsStateError);
+    expect(container.read(playbackControllerProvider).isPlaying, isFalse);
+
+    // 3. Rapid consecutive Play -> Pause leaves latest intent (false) active
+    final List<bool> statesSeen = <bool>[];
+    final ProviderSubscription<bool> sub = container.listen<bool>(
+      playbackControllerProvider.select(
+        (FlutePlaybackSnapshot s) => s.isPlaying,
+      ),
+      (_, bool next) => statesSeen.add(next),
+      fireImmediately: true,
+    );
+    addTearDown(sub.close);
+
+    final Completer<void> firstPlay = Completer<void>();
+    final Completer<void> secondPause = Completer<void>();
+    delayedPlayer.playCompleter = firstPlay;
+    final Future<void> rapidPlay = container
+        .read(playbackControllerProvider.notifier)
+        .play();
+    expect(container.read(playbackControllerProvider).isPlaying, isTrue);
+
+    delayedPlayer.pauseCompleter = secondPause;
+    final Future<void> rapidPause = container
+        .read(playbackControllerProvider.notifier)
+        .pause();
+    expect(container.read(playbackControllerProvider).isPlaying, isFalse);
+
+    firstPlay.complete();
+    secondPause.complete();
+    await Future.wait(<Future<void>>[rapidPlay, rapidPause]);
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(playbackControllerProvider).isPlaying, isFalse);
+    expect(statesSeen, <bool>[false, true, false]);
+  });
+}
+
+class _DelayedPlayPausePlayer extends _FakePlayerAdapter {
+  Completer<void>? playCompleter;
+  Completer<void>? pauseCompleter;
+
+  void emitPlayingEcho(bool value) => _playingCtrl.add(value);
+
+  @override
+  Future<void> play() async {
+    final Completer<void>? pending = playCompleter;
+    if (pending != null) {
+      await pending.future;
+    }
+    await super.play();
+  }
+
+  @override
+  Future<void> pause() async {
+    final Completer<void>? pending = pauseCompleter;
+    if (pending != null) {
+      await pending.future;
+    }
+    await super.pause();
+  }
 }
 
 class _StubStepFailPlayer extends _FakePlayerAdapter {

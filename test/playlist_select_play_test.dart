@@ -728,9 +728,9 @@ void main() {
       // 4. Upgraded In-Playlist Search UI + 300px keyboard inset keeps MiniPlayerBar at physical bottom.
       await tester.tap(find.byTooltip('Search Playlist'));
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 220));
       expect(
-        find.widgetWithText(TextField, 'Find in Road Trip...'),
+        find.widgetWithText(TextField, 'Search in this playlist'),
         findsOneWidget,
       );
       expect(find.text('Cancel'), findsOneWidget);
@@ -745,20 +745,25 @@ void main() {
       expect(miniPlayerTopY, greaterThan(480.0));
 
       await tester.enterText(
-        find.widgetWithText(TextField, 'Find in Road Trip...'),
+        find.widgetWithText(TextField, 'Search in this playlist'),
         'Second',
       );
-      await tester.pump();
-      expect(find.text('1 match'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('1 of 3 songs'), findsOneWidget);
       expect(find.text('Second Wave'), findsOneWidget);
 
       await tester.enterText(
-        find.widgetWithText(TextField, 'Find in Road Trip...'),
+        find.widgetWithText(TextField, 'Search in this playlist'),
         'zzzznohit',
       );
-      await tester.pump();
-      expect(find.text('No songs match "zzzznohit"'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.text('No matching songs'), findsOneWidget);
       expect(find.text('Clear search'), findsOneWidget);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Third Horizon'), findsWidgets);
 
       expect(tester.takeException(), isNull);
     },
