@@ -81,7 +81,9 @@ class NewPipeMusicProvider implements OnlineMusicProvider {
         }
         final String url = (entry['url'] as String?)?.trim() ?? '';
         final String title = (entry['title'] as String?)?.trim() ?? '';
-        if (url.isEmpty || title.isEmpty) {
+        if (url.isEmpty ||
+            title.isEmpty ||
+            url.toLowerCase().contains('/shorts/')) {
           continue;
         }
         final int? durationMs = (entry['durationMs'] as num?)?.toInt();

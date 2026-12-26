@@ -4,12 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/database/app_database.dart';
 import '../../../core/theme/aurora_colors.dart';
 import '../../../core/widgets/flute_logo_mark.dart';
-import '../../../core/widgets/aurora_glass.dart';
 import 'auth_session_provider.dart';
 import 'connected_main_shell.dart';
 import 'onboarding_screen.dart';
 
-/// Root router switching between splash, [OnboardingScreen], and
+/// Root router switching cleanly between startup mark, [OnboardingScreen], and
 /// [ConnectedMainShell] based on [authSessionProvider].
 class FluteRootShell extends ConsumerWidget {
   /// Creates an [FluteRootShell].
@@ -20,35 +19,31 @@ class FluteRootShell extends ConsumerWidget {
     final AsyncValue<CloudAccount?> session = ref.watch(authSessionProvider);
     final CloudAccount? account = session.value;
 
+    final Widget child;
     if (account != null) {
-      return ConnectedMainShell(account: account);
-    }
-
-    if (session.isLoading && !session.hasError) {
-      return const Scaffold(
+      child = KeyedSubtree(
+        key: ValueKey<String>('shell_${account.id}_${account.cloudType.name}'),
+        child: ConnectedMainShell(account: account),
+      );
+    } else if (session.isLoading && !session.hasError) {
+      child = const Scaffold(
+        key: ValueKey<String>('root_splash'),
+        backgroundColor: AuroraColors.studioCanvas,
         resizeToAvoidBottomInset: false,
-        body: AuroraScaffoldBackground(
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                FluteLogoMark(size: 84),
-                SizedBox(height: 18),
-                SizedBox(
-                  width: 24,
-                  height: 24,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.2,
-                    color: AuroraColors.electricMintCyan,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+        body: Center(child: FluteLogoMark(size: 84)),
+      );
+    } else {
+      child = const KeyedSubtree(
+        key: ValueKey<String>('onboarding'),
+        child: OnboardingScreen(),
       );
     }
 
-    return const OnboardingScreen();
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 220),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeOutCubic,
+      child: child,
+    );
   }
 }

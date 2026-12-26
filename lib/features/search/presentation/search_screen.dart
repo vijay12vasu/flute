@@ -16,6 +16,7 @@ import '../../../core/database/recent_search_repository.dart';
 import '../../../core/providers/app_providers.dart';
 import '../../../core/providers/connectivity_providers.dart';
 import '../../../core/services/native_device_features.dart';
+import '../../../core/services/search_click_learning_service.dart';
 import '../../../core/theme/artwork_accent_extractor.dart';
 import '../../../core/theme/flute_icons.dart';
 import '../../../core/theme/aurora_colors.dart';
@@ -31,6 +32,7 @@ import '../../playlists/presentation/playlist_providers.dart';
 import '../../home/presentation/mood_detail_screen.dart';
 import 'artist_album_screen.dart';
 import 'paste_link_dialog.dart';
+import 'search_personalization.dart';
 import 'search_providers.dart';
 
 /// Global Search screen.
@@ -88,6 +90,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
       cloudType: widget.account.cloudType,
       savedTrack: existingSaved,
     );
+    final String activeQuery = _searchController.text.trim().isNotEmpty
+        ? _searchController.text.trim()
+        : ref.read(onlineSearchControllerProvider).query.trim();
+    if (activeQuery.length >= 2) {
+      ref
+          .read(searchClickLearningServiceProvider)
+          .notePendingTap(
+            query: activeQuery,
+            remoteFileId: playable.remoteFileId,
+            title: seed.title,
+            artist: seed.artist,
+          );
+    }
     _recordClickedTrack(seed);
     ref
         .read(tasteRadioSeedProvider.notifier)
@@ -642,6 +657,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
     final List<Track> allTracks =
         ref.watch(allAccountTracksProvider(widget.account.id)).value ??
         const <Track>[];
+    ref.watch(searchPersonalProfileProvider(widget.account.id));
+    ref.watch(searchClickLearningProvider);
     final Map<String, Track> savedByRemoteId = <String, Track>{
       for (final Track t in allTracks) t.remoteFileId: t,
     };
@@ -721,9 +738,15 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                           textInputAction: TextInputAction.search,
                           onChanged: (String val) {
                             setState(() {});
-                            searchController.setQuery(val);
+                            searchController.setQuery(
+                              val,
+                              accountId: widget.account.id,
+                            );
                           },
-                          onSubmitted: searchController.submitNow,
+                          onSubmitted: (String val) => searchController.submitNow(
+                            val,
+                            widget.account.id,
+                          ),
                           decoration: InputDecoration(
                             hintText: 'What do you want to listen to?',
                             filled: false,
@@ -843,7 +866,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
                           ),
                         ),
                       ],
-                      if (searchState.suggestions.isNotEmpty) ...<Widget>[
+                      if (searchState.suggestions.isNotEmpty &&
+                          searchState.results.isEmpty) ...<Widget>[
                         const SizedBox(height: 6),
                         SizedBox(
                           height: 30,
@@ -1568,7 +1592,18 @@ class _SearchScreenState extends ConsumerState<SearchScreen>
           topResult,
         );
     final List<({String name, String? artist, String? id, String? art})>
-    albums = _extractDistinctAlbums(effectiveHighlightSource);
+    albums = searchState.albums.isNotEmpty
+        ? searchState.albums
+              .map(
+                (OnlineAlbumHighlight a) => (
+                  name: a.title,
+                  artist: a.artist,
+                  id: a.albumId,
+                  art: a.artworkUrl,
+                ),
+              )
+              .toList(growable: false)
+        : _extractDistinctAlbums(effectiveHighlightSource);
 
     final bool showFooter =
         searchState.hasMore ||

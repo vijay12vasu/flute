@@ -11,6 +11,7 @@ import 'musicbrainz/musicbrainz_provider.dart';
 import 'newpipe/newpipe_music_provider.dart';
 import 'online_music_models.dart';
 import 'online_music_provider.dart';
+import 'search_query_analyzer.dart';
 import 'strict_query_relevance_filter.dart';
 import 'shared_http_client.dart';
 import 'track_language_detector.dart';
@@ -202,6 +203,8 @@ class AggregatedOnlineMusicProvider
     int page = 1,
     int limit = 30,
     OnlineSearchSourceFilter sourceFilter = OnlineSearchSourceFilter.all,
+    SearchPersonalProfile? personalProfile,
+    String? learnedTrackKey,
   }) async* {
     final String trimmed = query.trim();
     if (trimmed.isEmpty) {
@@ -214,6 +217,7 @@ class AggregatedOnlineMusicProvider
       return;
     }
 
+    final AnalyzedSearchQuery analyzed = SearchQueryAnalyzer.analyze(trimmed);
     final String normalizedQuery = _normalizeSearchQuery(trimmed);
     final String cacheKey =
         '$normalizedQuery::p$page::l$limit::${sourceFilter.name}';
@@ -225,7 +229,32 @@ class AggregatedOnlineMusicProvider
         // Re-insert at tail for true LRU eviction order.
         _searchCache.remove(cacheKey);
         _searchCache[cacheKey] = cached;
-        yield cached.page;
+        final bool hasPersonalization =
+            (personalProfile != null && !personalProfile.isEmpty) ||
+            (learnedTrackKey != null && learnedTrackKey.isNotEmpty);
+        if (hasPersonalization && cached.page.items.isNotEmpty) {
+          final String rankQuery = cached.page.correctedQuery ?? trimmed;
+          final List<OnlineTrackResult> reranked =
+              StrictQueryRelevanceFilter.filterMergeAndRank(
+                rankQuery,
+                cached.page.items,
+                personalProfile: personalProfile,
+                learnedTrackKey: learnedTrackKey,
+              );
+          yield OnlineSearchPage(
+            items: reranked,
+            page: cached.page.page,
+            hasMore: cached.page.hasMore,
+            total: reranked.length,
+            isPartial: cached.page.isPartial,
+            correctedQuery: cached.page.correctedQuery,
+            artists: cached.page.artists,
+            albums: cached.page.albums,
+            serversUnreachable: cached.page.serversUnreachable,
+          );
+        } else {
+          yield cached.page;
+        }
         return;
       }
       _searchCache.remove(cacheKey);
@@ -339,6 +368,7 @@ class AggregatedOnlineMusicProvider
     bool hasMoreAny = false;
     String? detectedCorrection;
     String effectiveRankingQuery = trimmed;
+    bool promoteLyricHits = false;
     void emitProgress({
       required bool isPartial,
       bool serversUnreachable = false,
@@ -350,6 +380,8 @@ class AggregatedOnlineMusicProvider
           StrictQueryRelevanceFilter.filterMergeAndRank(
                 effectiveRankingQuery,
                 accumulated,
+                personalProfile: personalProfile,
+                learnedTrackKey: learnedTrackKey,
               )
               .map(StrictQueryRelevanceFilter.cleanStudioTrack)
               .toList(growable: false);
@@ -357,12 +389,26 @@ class AggregatedOnlineMusicProvider
       if (lyricMatched.isEmpty) {
         filtered = ranked;
       } else {
-        final Set<String> seenKeys = ranked
-            .map(StrictQueryRelevanceFilter.dedupeKey)
-            .toSet();
+        final Set<String> seenKeys = <String>{};
         final List<OnlineTrackResult> cleanOfficial = <OnlineTrackResult>[];
         final List<OnlineTrackResult> tier3Remixes = <OnlineTrackResult>[];
+        final List<OnlineTrackResult> cleanLyrics = <OnlineTrackResult>[];
+        for (final OnlineTrackResult rawLyric in lyricMatched) {
+          final OnlineTrackResult clean =
+              StrictQueryRelevanceFilter.cleanStudioTrack(rawLyric);
+          final String key = StrictQueryRelevanceFilter.dedupeKey(clean);
+          if (seenKeys.add(key)) {
+            cleanLyrics.add(clean);
+          }
+        }
+        if (promoteLyricHits) {
+          cleanOfficial.addAll(cleanLyrics);
+        }
         for (final OnlineTrackResult item in ranked) {
+          final String key = StrictQueryRelevanceFilter.dedupeKey(item);
+          if (promoteLyricHits && !seenKeys.add(key)) {
+            continue;
+          }
           if (StrictQueryRelevanceFilter.classifyTier(
                 effectiveRankingQuery,
                 item,
@@ -373,11 +419,16 @@ class AggregatedOnlineMusicProvider
             cleanOfficial.add(item);
           }
         }
-        for (final OnlineTrackResult rawLyric in lyricMatched) {
-          final OnlineTrackResult clean =
-              StrictQueryRelevanceFilter.cleanStudioTrack(rawLyric);
-          if (seenKeys.add(StrictQueryRelevanceFilter.dedupeKey(clean))) {
-            cleanOfficial.add(clean);
+        if (!promoteLyricHits) {
+          final Set<String> existingOfficialKeys = ranked
+              .map(StrictQueryRelevanceFilter.dedupeKey)
+              .toSet();
+          for (final OnlineTrackResult lyricTrack in cleanLyrics) {
+            if (existingOfficialKeys.add(
+              StrictQueryRelevanceFilter.dedupeKey(lyricTrack),
+            )) {
+              cleanOfficial.add(lyricTrack);
+            }
           }
         }
         filtered = List<OnlineTrackResult>.unmodifiable(<OnlineTrackResult>[
@@ -457,10 +508,16 @@ class AggregatedOnlineMusicProvider
                   StrictQueryRelevanceFilter.filterMergeAndRank(
                     trimmed,
                     accumulated,
+                    personalProfile: personalProfile,
+                    learnedTrackKey: learnedTrackKey,
                   );
+              final bool isExploratoryVibe =
+                  analyzed.intent == SearchQueryIntent.exploratoryVibe;
               // Detect misspelled or prefix-shortened artist queries and
               // expand top official songs for that canonical artist cleanly.
-              if (page == 1 && sourceFilter == OnlineSearchSourceFilter.all) {
+              if (page == 1 &&
+                  sourceFilter == OnlineSearchSourceFilter.all &&
+                  !isExploratoryVibe) {
                 String? canonicalArtist =
                     StrictQueryRelevanceFilter.detectLikelyCanonicalArtist(
                       trimmed,
@@ -513,6 +570,61 @@ class AggregatedOnlineMusicProvider
                       effectiveRankingQuery = canonicalArtist;
                     }
                   }
+                } else if (detectedCorrection != null &&
+                    StrictQueryRelevanceFilter.normalize(detectedCorrection!) !=
+                        StrictQueryRelevanceFilter.normalize(trimmed) &&
+                    !StrictQueryRelevanceFilter.hasStrongDirectMatch(
+                      trimmed,
+                      primaryFiltered,
+                    )) {
+                  final String corrected = detectedCorrection!;
+                  final List<OnlineTrackResult> correctedHits =
+                      await _searchCanonicalArtistTopSongs(corrected);
+                  if (correctedHits.isNotEmpty) {
+                    accumulated.addAll(correctedHits);
+                    effectiveRankingQuery = corrected;
+                  }
+                } else if (primaryFiltered.length < 2 &&
+                    analyzed.phonetic.isNotEmpty &&
+                    analyzed.phonetic != analyzed.normalized) {
+                  final List<OnlineTrackResult> phoneticHits =
+                      await _searchCanonicalArtistTopSongs(analyzed.phonetic);
+                  if (phoneticHits.isNotEmpty) {
+                    accumulated.addAll(phoneticHits);
+                  }
+                }
+              }
+              // Expand matching movie/album tracklist from Deezer when few
+              // album tracks were returned directly.
+              final List<OnlineTrackResult> preAlbumFiltered =
+                  StrictQueryRelevanceFilter.filterMergeAndRank(
+                    effectiveRankingQuery,
+                    accumulated,
+                    personalProfile: personalProfile,
+                    learnedTrackKey: learnedTrackKey,
+                  );
+              if (page == 1 &&
+                  sourceFilter == OnlineSearchSourceFilter.all &&
+                  !isExploratoryVibe &&
+                  _deezer != null) {
+                final int albumTrackCount = preAlbumFiltered
+                    .where(
+                      (OnlineTrackResult t) =>
+                          StrictQueryRelevanceFilter.isAlbumMatch(
+                            effectiveRankingQuery,
+                            t,
+                          ),
+                    )
+                    .length;
+                if (albumTrackCount < 5) {
+                  final List<OnlineTrackResult> expandedAlbumTracks =
+                      await _expandDeezerAlbumTracks(
+                        effectiveRankingQuery,
+                        preAlbumFiltered,
+                      );
+                  if (expandedAlbumTracks.isNotEmpty) {
+                    accumulated.addAll(expandedAlbumTracks);
+                  }
                 }
               }
               // MusicBrainz fallback if primary catalogs return sparse hits.
@@ -520,8 +632,11 @@ class AggregatedOnlineMusicProvider
                   StrictQueryRelevanceFilter.filterMergeAndRank(
                     effectiveRankingQuery,
                     accumulated,
+                    personalProfile: personalProfile,
+                    learnedTrackKey: learnedTrackKey,
                   );
               if (page == 1 &&
+                  !isExploratoryVibe &&
                   afterArtistFiltered.length < 3 &&
                   _musicBrainz != null) {
                 try {
@@ -534,19 +649,35 @@ class AggregatedOnlineMusicProvider
                   }
                 } catch (_) {}
               }
-              // Lyric snippet search via LRCLIB when direct matches are sparse or
-              // when query looks like a remembered lyric phrase (3+ words).
-              final int wordCount = trimmed.split(RegExp(r'\s+')).length;
+              // Dual-engine lyric snippet bridging (LRCLIB + YT Music lyrics)
+              // when direct matches are sparse or 3+ word lyric phrase is queried.
+              final int wordCount = analyzed.meaningfulTokens.isNotEmpty
+                  ? analyzed.meaningfulTokens.length
+                  : trimmed.split(RegExp(r'\s+')).length;
+              final bool topIsOfficialStudio =
+                  afterArtistFiltered.isNotEmpty &&
+                  StrictQueryRelevanceFilter.isOfficialStudioSource(
+                    afterArtistFiltered.first,
+                  );
+              final bool hasStrongDirect =
+                  StrictQueryRelevanceFilter.hasStrongDirectMatch(
+                    effectiveRankingQuery,
+                    afterArtistFiltered,
+                  ) &&
+                  (analyzed.intent != SearchQueryIntent.lyricSnippet ||
+                      topIsOfficialStudio);
               if (page == 1 &&
-                  lyricsService != null &&
-                  ((wordCount >= 2 && afterArtistFiltered.length < 3) ||
-                      (wordCount >= 3 && afterArtistFiltered.length < 6))) {
+                  !isExploratoryVibe &&
+                  (analyzed.intent == SearchQueryIntent.lyricSnippet ||
+                      (wordCount >= 2 && afterArtistFiltered.length < 3) ||
+                      (wordCount >= 3 && !hasStrongDirect))) {
                 if (afterArtistFiltered.isNotEmpty) {
                   emitProgress(isPartial: true);
                 }
                 final List<OnlineTrackResult> lyricHits =
                     await _searchByLyricFallback(trimmed);
                 if (lyricHits.isNotEmpty) {
+                  promoteLyricHits = !hasStrongDirect;
                   lyricMatched.addAll(lyricHits);
                 }
               }
@@ -628,52 +759,228 @@ class AggregatedOnlineMusicProvider
         .toList(growable: false);
   }
 
-  Future<List<OnlineTrackResult>> _searchByLyricFallback(String snippet) async {
-    final LrclibLyricsService? lyrics = lyricsService;
-    if (lyrics == null) {
+  Future<List<OnlineTrackResult>> _expandDeezerAlbumTracks(
+    String query,
+    List<OnlineTrackResult> existing,
+  ) async {
+    final DeezerMusicProvider? deezer = _deezer;
+    if (deezer == null) {
       return const <OnlineTrackResult>[];
     }
     try {
-      final List<({String trackName, String artistName})> hits = await lyrics
-          .searchByLyricSnippet(snippet, limit: 2);
-      if (hits.isEmpty) {
+      String? targetAlbumId;
+      for (final OnlineTrackResult item in existing) {
+        if (item.providerId == OnlineSourceProviders.deezer &&
+            item.albumId != null &&
+            RegExp(r'^\d+$').hasMatch(item.albumId!.trim()) &&
+            StrictQueryRelevanceFilter.isAlbumMatch(query, item)) {
+          targetAlbumId = item.albumId!.trim();
+          break;
+        }
+      }
+      if (targetAlbumId == null) {
+        final List<({String id, String title, String? artist})> albums =
+            await _withCancelableTimeout(
+              deezer.searchAlbums(query, limit: 2),
+              const Duration(milliseconds: 900),
+            );
+        for (final album in albums) {
+          final OnlineTrackResult probe = OnlineTrackResult(
+            providerId: OnlineSourceProviders.deezer,
+            remoteId: 'alb-${album.id}',
+            title: '',
+            album: album.title,
+            artist: album.artist,
+            encryptedMediaUrl: '',
+          );
+          if (StrictQueryRelevanceFilter.isAlbumMatch(query, probe)) {
+            targetAlbumId = album.id;
+            break;
+          }
+        }
+      }
+      if (targetAlbumId == null) {
         return const <OnlineTrackResult>[];
       }
-      final List<OnlineTrackResult> found = <OnlineTrackResult>[];
-      for (final hit in hits) {
-        final String lookup = hit.artistName.isNotEmpty
-            ? '${hit.trackName} ${hit.artistName}'
-            : hit.trackName;
-        try {
-          final OnlineSearchPage jio = await _withCancelableTimeout(
-            _jioSaavn.searchSongs(lookup, limit: 4),
-          );
-          if (jio.items.isNotEmpty) {
-            found.addAll(jio.items.take(2));
-            continue;
-          }
-        } catch (_) {}
-        if (_ytMusic != null) {
-          try {
-            final res = await _withCancelableTimeout(
-              _ytMusic.searchSongs(lookup),
-            );
-            if (res.tracks.isNotEmpty) {
-              found.addAll(res.tracks.take(2));
-              continue;
-            }
-          } catch (_) {}
+      return await _withCancelableTimeout(
+        deezer.fetchAlbumTracks(targetAlbumId),
+        const Duration(milliseconds: 1100),
+      );
+    } catch (_) {
+      return const <OnlineTrackResult>[];
+    }
+  }
+
+  Future<List<OnlineTrackResult>> _searchByLyricFallback(String snippet) async {
+    final LrclibLyricsService? lyrics = lyricsService;
+    if (lyrics == null && _ytMusic == null && _newPipe == null) {
+      return const <OnlineTrackResult>[];
+    }
+    try {
+      final Future<List<({String trackName, String artistName})>> lrclibFuture =
+          lyrics != null
+              ? _withCancelableTimeout(
+                  lyrics.searchByLyricSnippet(snippet, limit: 3),
+                  const Duration(milliseconds: 1100),
+                ).catchError(
+                  (_) => const <({String trackName, String artistName})>[],
+                )
+              : Future<List<({String trackName, String artistName})>>.value(
+                  const <({String trackName, String artistName})>[],
+                );
+
+      final Future<List<OnlineTrackResult>> ytLyricFuture = () async {
+        final String lyricQuery = '$snippet lyrics';
+        final List<Future<List<OnlineTrackResult>>> ytTasks =
+            <Future<List<OnlineTrackResult>>>[
+              if (_ytMusic != null)
+                _withCancelableTimeout(
+                  _ytMusic.searchSongs(lyricQuery),
+                  const Duration(milliseconds: 1100),
+                ).then((res) => res.tracks).catchError(
+                  (_) => const <OnlineTrackResult>[],
+                ),
+              if (_newPipe != null)
+                _withCancelableTimeout(
+                  _newPipe.searchSongs(lyricQuery, page: 1, limit: 6),
+                  const Duration(milliseconds: 1100),
+                ).then((res) => res.items).catchError(
+                  (_) => const <OnlineTrackResult>[],
+                ),
+            ];
+        if (ytTasks.isEmpty) {
+          return const <OnlineTrackResult>[];
         }
-        if (_deezer != null) {
-          try {
-            final List<OnlineTrackResult> dz = await _withCancelableTimeout(
-              _deezer.searchSongs(lookup, limit: 3),
-            );
-            found.addAll(dz.take(2));
-          } catch (_) {}
+        final List<List<OnlineTrackResult>> ytBatches = await Future.wait(
+          ytTasks,
+        );
+        return ytBatches
+            .expand((List<OnlineTrackResult> b) => b)
+            .toList(growable: false);
+      }();
+
+      final List<Object> dual = await _withCancelableTimeout(
+        Future.wait<Object>(<Future<Object>>[lrclibFuture, ytLyricFuture]),
+        const Duration(milliseconds: 1200),
+      );
+      final List<({String trackName, String artistName})> lrclibHits =
+          dual[0] as List<({String trackName, String artistName})>;
+      final List<OnlineTrackResult> rawYtHits =
+          dual[1] as List<OnlineTrackResult>;
+
+      final List<({String trackName, String artistName})> combinedHits =
+          <({String trackName, String artistName})>[...lrclibHits];
+      final List<OnlineTrackResult> fallbackYtStudioHits =
+          <OnlineTrackResult>[];
+      final Set<String> seenPairs = lrclibHits
+          .map(
+            (h) => SearchQueryAnalyzer.canonicalTrackKey(
+              h.trackName,
+              h.artistName,
+            ),
+          )
+          .toSet();
+
+      for (final OnlineTrackResult yt in rawYtHits) {
+        if (StrictQueryRelevanceFilter.isJunkNonSongUpload(snippet, yt) ||
+            StrictQueryRelevanceFilter.classifyTier(snippet, yt) ==
+                SearchResultTier.derivativeRemix) {
+          continue;
+        }
+        final OnlineTrackResult cleaned =
+            StrictQueryRelevanceFilter.cleanStudioTrack(yt);
+        final String strippedTitle = cleaned.title
+            .replaceAll(
+              RegExp(
+                r'\s*[-|]\s*(?:lyrics?|lyrical|full\s*song|official\s*(?:video|audio)|status).*$',
+                caseSensitive: false,
+              ),
+              '',
+            )
+            .trim();
+        final String title = strippedTitle.isNotEmpty
+            ? strippedTitle
+            : cleaned.title;
+        final String artist = cleaned.artist?.trim() ?? '';
+        final String key = SearchQueryAnalyzer.canonicalTrackKey(title, artist);
+        if (key.isEmpty || !seenPairs.add(key)) {
+          continue;
+        }
+        fallbackYtStudioHits.add(cleaned.copyWith(title: title));
+        combinedHits.add((trackName: title, artistName: artist));
+        if (combinedHits.length >= 4) {
+          break;
         }
       }
-      return found;
+
+      if (combinedHits.isEmpty) {
+        return const <OnlineTrackResult>[];
+      }
+
+      final Duration lookupWindow = Duration(
+        milliseconds: _searchAttemptTimeout.inMilliseconds.clamp(1, 1000),
+      );
+      final List<List<OnlineTrackResult>> resolved =
+          await _withCancelableTimeout(
+            Future.wait(
+              combinedHits.take(3).map((hit) async {
+                final String lookup = hit.artistName.isNotEmpty
+                    ? '${hit.trackName} ${hit.artistName}'
+                    : hit.trackName;
+                final List<OnlineTrackResult> matches = <OnlineTrackResult>[];
+                try {
+                  final OnlineSearchPage jio = await _withCancelableTimeout(
+                    _jioSaavn.searchSongs(lookup, limit: 4),
+                    lookupWindow,
+                  );
+                  matches.addAll(
+                    StrictQueryRelevanceFilter.filterMergeAndRank(
+                      lookup,
+                      jio.items,
+                    ).take(2),
+                  );
+                } catch (_) {}
+                if (matches.isEmpty && _ytMusic != null) {
+                  try {
+                    final res = await _withCancelableTimeout(
+                      _ytMusic.searchSongs(lookup),
+                      lookupWindow,
+                    );
+                    matches.addAll(
+                      StrictQueryRelevanceFilter.filterMergeAndRank(
+                        lookup,
+                        res.tracks,
+                      ).take(2),
+                    );
+                  } catch (_) {}
+                }
+                if (matches.isEmpty && _deezer != null) {
+                  try {
+                    final List<OnlineTrackResult> dz =
+                        await _withCancelableTimeout(
+                          _deezer.searchSongs(lookup, limit: 3),
+                          lookupWindow,
+                        );
+                    matches.addAll(
+                      StrictQueryRelevanceFilter.filterMergeAndRank(
+                        lookup,
+                        dz,
+                      ).take(2),
+                    );
+                  } catch (_) {}
+                }
+                return matches;
+              }),
+            ),
+            const Duration(milliseconds: 1000),
+          );
+      final List<OnlineTrackResult> flatResolved = resolved
+          .expand((List<OnlineTrackResult> items) => items)
+          .toList(growable: false);
+      if (flatResolved.isNotEmpty) {
+        return flatResolved;
+      }
+      return fallbackYtStudioHits;
     } catch (_) {
       return const <OnlineTrackResult>[];
     }
@@ -685,6 +992,8 @@ class AggregatedOnlineMusicProvider
     int page = 1,
     int limit = 30,
     OnlineSearchSourceFilter sourceFilter = OnlineSearchSourceFilter.all,
+    SearchPersonalProfile? personalProfile,
+    String? learnedTrackKey,
   }) async {
     OnlineSearchPage? last;
     await for (final OnlineSearchPage emission in searchSongsProgressive(
@@ -692,6 +1001,8 @@ class AggregatedOnlineMusicProvider
       page: page,
       limit: limit,
       sourceFilter: sourceFilter,
+      personalProfile: personalProfile,
+      learnedTrackKey: learnedTrackKey,
     )) {
       last = emission;
     }
@@ -791,21 +1102,25 @@ class AggregatedOnlineMusicProvider
     );
     if (resolvedProvider == OnlineSourceProviders.newpipe && _newPipe != null) {
       try {
-        return await _newPipe.resolvePlayableStream(
-          streamToken,
-          quality,
-          sourceProvider: resolvedProvider,
-          retryStep: retryStep,
-          forceRefresh: forceRefresh,
+        return await retryOnceWithFreshHttpClient(
+          () => _newPipe.resolvePlayableStream(
+            streamToken,
+            quality,
+            sourceProvider: resolvedProvider,
+            retryStep: retryStep,
+            forceRefresh: forceRefresh,
+          ),
         );
       } catch (error) {
         if (_isYouTubeTarget(streamToken)) {
-          return _youTube.resolvePlayableStream(
-            streamToken,
-            quality,
-            sourceProvider: OnlineSourceProviders.youtube,
-            retryStep: retryStep,
-            forceRefresh: forceRefresh,
+          return retryOnceWithFreshHttpClient(
+            () => _youTube.resolvePlayableStream(
+              streamToken,
+              quality,
+              sourceProvider: OnlineSourceProviders.youtube,
+              retryStep: retryStep,
+              forceRefresh: forceRefresh,
+            ),
           );
         }
         rethrow;
@@ -814,22 +1129,26 @@ class AggregatedOnlineMusicProvider
     if (resolvedProvider == OnlineSourceProviders.youtube ||
         resolvedProvider == OnlineSourceProviders.ytMusic) {
       try {
-        return await _youTube.resolvePlayableStream(
-          streamToken,
-          quality,
-          sourceProvider: OnlineSourceProviders.youtube,
-          retryStep: retryStep,
-          forceRefresh: forceRefresh,
+        return await retryOnceWithFreshHttpClient(
+          () => _youTube.resolvePlayableStream(
+            streamToken,
+            quality,
+            sourceProvider: OnlineSourceProviders.youtube,
+            retryStep: retryStep,
+            forceRefresh: forceRefresh,
+          ),
         );
       } catch (error) {
         if (_newPipe != null) {
           try {
-            return await _newPipe.resolvePlayableStream(
-              streamToken,
-              quality,
-              sourceProvider: OnlineSourceProviders.newpipe,
-              retryStep: retryStep,
-              forceRefresh: forceRefresh,
+            return await retryOnceWithFreshHttpClient(
+              () => _newPipe.resolvePlayableStream(
+                streamToken,
+                quality,
+                sourceProvider: OnlineSourceProviders.newpipe,
+                retryStep: retryStep,
+                forceRefresh: forceRefresh,
+              ),
             );
           } catch (_) {}
         }
@@ -837,12 +1156,14 @@ class AggregatedOnlineMusicProvider
       }
     }
     if (resolvedProvider == OnlineSourceProviders.audius && _audius != null) {
-      return _audius.resolvePlayableStream(
-        streamToken,
-        quality,
-        sourceProvider: resolvedProvider,
-        retryStep: retryStep,
-        forceRefresh: forceRefresh,
+      return retryOnceWithFreshHttpClient(
+        () => _audius.resolvePlayableStream(
+          streamToken,
+          quality,
+          sourceProvider: resolvedProvider,
+          retryStep: retryStep,
+          forceRefresh: forceRefresh,
+        ),
       );
     }
     if (resolvedProvider == OnlineSourceProviders.itunes ||
@@ -874,12 +1195,14 @@ class AggregatedOnlineMusicProvider
         code: 'online_provider_missing',
       );
     }
-    return _jioSaavn.resolvePlayableStream(
-      streamToken,
-      quality,
-      sourceProvider: resolvedProvider,
-      retryStep: retryStep,
-      forceRefresh: forceRefresh,
+    return retryOnceWithFreshHttpClient(
+      () => _jioSaavn.resolvePlayableStream(
+        streamToken,
+        quality,
+        sourceProvider: resolvedProvider,
+        retryStep: retryStep,
+        forceRefresh: forceRefresh,
+      ),
     );
   }
 

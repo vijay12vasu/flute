@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:drift/native.dart';
@@ -75,6 +76,14 @@ class _SilentSignedOutProvider implements CloudStorageProvider {
   }) async => throw UnimplementedError();
 }
 
+class _DelayedSignedOutProvider extends _SilentSignedOutProvider {
+  final Completer<CloudAccountProfile?> completer =
+      Completer<CloudAccountProfile?>();
+
+  @override
+  Future<CloudAccountProfile?> getCurrentAccount() => completer.future;
+}
+
 void main() {
   test('AppConfig centralizes Flute branding and isolation keys', () {
     expect(AppConfig.appName, 'Flute');
@@ -140,4 +149,44 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'FluteRootShell shows clean obsidian splash mark without spinner while loading, then crossfades into Onboarding',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final AppDatabase db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final _DelayedSignedOutProvider delayedCloud =
+          _DelayedSignedOutProvider();
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            cloudProviderRegistryProvider.overrideWithValue(
+              CloudProviderRegistry(<CloudStorageProvider>[delayedCloud]),
+            ),
+          ],
+          child: const FluteApp(),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.byKey(const ValueKey<String>('root_splash')), findsOneWidget);
+      expect(find.byType(FluteLogoMark), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.byType(AnimatedSwitcher), findsOneWidget);
+
+      delayedCloud.completer.complete(null);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey<String>('root_splash')), findsNothing);
+      expect(find.text('Continue with Google'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

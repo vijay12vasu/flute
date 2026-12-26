@@ -445,6 +445,6 @@ void main() {
     expect(find.text('Aurora Skies'), findsWidgets);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(seconds: 4));
   });
 }

@@ -114,6 +114,7 @@ class PlaylistsScreen extends ConsumerWidget {
               ),
               Expanded(
                 child: ListView(
+                  scrollCacheExtent: const ScrollCacheExtent.pixels(600),
                   padding: EdgeInsets.fromLTRB(16, 4, 16, bottomListPadding),
                   children: <Widget>[
                     Text(

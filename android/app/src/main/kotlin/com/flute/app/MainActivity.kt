@@ -24,6 +24,7 @@ import android.os.Looper
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -77,6 +78,20 @@ class MainActivity : AudioServiceActivity() {
             isAppearanceLightNavigationBars = false
         }
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { splashScreenView ->
+                splashScreenView.animate()
+                    .alpha(0f)
+                    .scaleX(1.04f)
+                    .scaleY(1.04f)
+                    .setDuration(220L)
+                    .setInterpolator(DecelerateInterpolator())
+                    .withEndAction {
+                        splashScreenView.remove()
+                    }
+                    .start()
+            }
+        }
         pendingSharedText = extractSharedText(intent)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try {
@@ -606,6 +621,10 @@ class MainActivity : AudioServiceActivity() {
     override fun onStart() {
         super.onStart()
         FloatingIslandOverlayService.setForegroundState(this, true)
+        try {
+            startService(Intent(this, FluteTaskCleanupService::class.java))
+        } catch (_: Throwable) {
+        }
     }
 
     override fun onStop() {

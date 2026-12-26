@@ -218,9 +218,15 @@ class FluteAudioHandler extends BaseAudioHandler
   int _onlineStepRetryCount = 0;
   int _reconnectAttemptCount = 0;
   String? _loadedPlaybackKey;
+  static const int _playCountThresholdMs = 5000;
+  static const int _maxListenDeltaMs = 1500;
+
   bool _loadedFromCache = false;
   bool _streamRefreshAttempted = false;
   bool _hasStartedCurrentTrack = false;
+  String? _playCountSessionTrackKey;
+  int _accumulatedActiveListenMs = 0;
+  Duration? _lastListenTrackPosition;
   int? _failoverInProgressGeneration;
   _VerifiedFailoverSession? _failoverSession;
   ProgressiveRamAudioSource? _activeRamAudioSource;
@@ -846,6 +852,10 @@ class FluteAudioHandler extends BaseAudioHandler
       return;
     }
     if (_player.processingState == FluteProcessingState.completed) {
+      _resetPlayCountSession(
+        trackKey: _trackKey(track),
+        baselinePosition: Duration.zero,
+      );
       await _player.seek(Duration.zero);
     }
     if (playPauseRev != _playPauseRevision ||
@@ -940,42 +950,60 @@ class FluteAudioHandler extends BaseAudioHandler
 
   @override
   Future<void> stop() async {
+    final int playPauseRev = ++_playPauseRevision;
     final int generation = ++_loadGeneration;
     _markTrackInteraction();
     _wantPlaying = false;
+    _setOptimisticPlaying(null);
     _loadedPlaybackKey = null;
     _activeQueueContextId = null;
     _isUserSelectedTrack = false;
     _userPaused = true;
-    await _stopPreview();
-    if (generation != _loadGeneration) return;
-    _lastKnownPosition = Duration.zero;
-    _errorMessage = null;
+    _crossfadeAdvanceInProgress = false;
+    _failoverSession = null;
     _canRetryNetwork = false;
+    _errorMessage = null;
+    _noticeMessage = null;
+    _lastKnownPosition = Duration.zero;
+    _reconnectAttemptCount = 0;
+    _onlineStepRetryCount = 0;
+    _flushListeningSlice();
+    _resetPlayCountSession();
+    _cancelStallWatchdog();
+    _cancelReconnectTimer();
     _sleepTimer?.cancel();
     _sleepTimer = null;
     _sleepTimerRemaining = null;
     _sleepTimerEndOfTrack = false;
-    _cancelReconnectTimer();
     _clearRamAudioSource();
     _clearPrefetchedRamSources();
-    _reconnectAttemptCount = 0;
+    unawaited(_stopPreview().catchError((Object _) {}));
+
+    // Stop the adapter immediately instead of queueing behind a blocked
+    // in-flight load inside _serializePlayerOperation.
+    unawaited(_player.pause().catchError((Object _) {}));
     try {
-      await _serializePlayerOperation<void>(_player.stop);
+      await _player.stop().timeout(const Duration(milliseconds: 250));
     } catch (_) {}
     try {
-      await _player.setVolume(1.0);
+      await _player.setVolume(1.0).timeout(const Duration(milliseconds: 100));
     } catch (_) {}
-    if (generation != _loadGeneration) return;
-    _emitState();
-    await super.stop();
-    if (generation != _loadGeneration) return;
+    if (generation == _loadGeneration && playPauseRev == _playPauseRevision) {
+      _emitState(
+        processingOverride: FluteProcessingState.idle,
+        forceStopped: true,
+      );
+    }
+    try {
+      await super.stop();
+    } catch (_) {}
   }
 
   @override
   Future<void> seek(Duration position) async {
     final int generation = _loadGeneration;
     _lastKnownPosition = position;
+    _lastListenTrackPosition = position;
     await _serializePlayerOperation<void>(() async {
       if (generation != _loadGeneration) return;
       await _player.seek(position);
@@ -1040,8 +1068,14 @@ class FluteAudioHandler extends BaseAudioHandler
   Future<void> onTaskRemoved() async {
     _persistNow();
     await stop();
-    await NativeDeviceFeatures.instance.hideFloatingIsland();
-    await super.onTaskRemoved();
+    unawaited(
+      NativeDeviceFeatures.instance
+          .hideFloatingIsland()
+          .catchError((Object _) {}),
+    );
+    try {
+      await super.onTaskRemoved();
+    } catch (_) {}
   }
 
   /// Releases player resources, timers, and stream subscriptions.
@@ -1145,7 +1179,7 @@ class FluteAudioHandler extends BaseAudioHandler
       _flushListeningSlice();
       _crossfadeAdvanceInProgress = false;
       _streamRefreshAttempted = false;
-      _hasStartedCurrentTrack = false;
+      _resetPlayCountSession(trackKey: trackKey);
       _failoverSession = null;
       _onlineStepRetryCount = 0;
       if (!isReconnectAttempt) {
@@ -1173,7 +1207,7 @@ class FluteAudioHandler extends BaseAudioHandler
           );
       final CloudStreamSource source = resolution.source;
       fromCache = resolution.fromCache;
-      if (!isCurrent()) {
+      if (!isCurrent() || _userPaused) {
         return;
       }
 
@@ -1268,6 +1302,7 @@ class FluteAudioHandler extends BaseAudioHandler
       if (autoPlay && !_userPaused) {
         _listeningSegmentTrack = track;
         _listeningSegmentStartedAt = DateTime.now();
+        _ensureListenBaseline(track, fallback: _lastKnownPosition);
         await _serializePlayerOperation<void>(() async {
           if (!isCurrent() || _userPaused || _loadedPlaybackKey != trackKey) {
             return;
@@ -1275,7 +1310,6 @@ class FluteAudioHandler extends BaseAudioHandler
           await _player.play();
         });
         if (generation != _loadGeneration) return;
-        _notifyTrackStartedOnce(track);
       }
       _emitState();
       _persistNow();
@@ -1495,6 +1529,65 @@ class FluteAudioHandler extends BaseAudioHandler
   bool _isOnlineTrack(PlayableTrack track) =>
       track.sourceType == TrackSourceTypes.online ||
       track.sourceType == TrackSourceTypes.youtube;
+
+  void _resetPlayCountSession({
+    String? trackKey,
+    Duration? baselinePosition,
+  }) {
+    _playCountSessionTrackKey = trackKey;
+    _hasStartedCurrentTrack = false;
+    _accumulatedActiveListenMs = 0;
+    _lastListenTrackPosition = baselinePosition;
+  }
+
+  void _ensureListenBaseline(
+    PlayableTrack? track, {
+    Duration? fallback,
+  }) {
+    if (track == null) return;
+    final String key = _trackKey(track);
+    if (_playCountSessionTrackKey != key) {
+      _resetPlayCountSession(trackKey: key, baselinePosition: fallback);
+    } else {
+      _lastListenTrackPosition ??= fallback;
+    }
+  }
+
+  void _trackActiveListenProgress(Duration position) {
+    final PlayableTrack? current = _queueManager.currentTrack;
+    if (current == null ||
+        _loadedPlaybackKey == null ||
+        !_player.playing ||
+        _player.processingState != FluteProcessingState.ready) {
+      _lastListenTrackPosition = null;
+      return;
+    }
+    final String key = _trackKey(current);
+    if (_loadedPlaybackKey != key) {
+      _lastListenTrackPosition = null;
+      return;
+    }
+    if (_playCountSessionTrackKey != key) {
+      _resetPlayCountSession(trackKey: key, baselinePosition: position);
+      return;
+    }
+    if (_hasStartedCurrentTrack) {
+      _lastListenTrackPosition = position;
+      return;
+    }
+    final Duration? previous = _lastListenTrackPosition;
+    _lastListenTrackPosition = position;
+    if (previous == null) {
+      return;
+    }
+    final int deltaMs = position.inMilliseconds - previous.inMilliseconds;
+    if (deltaMs > 0 && deltaMs <= _maxListenDeltaMs) {
+      _accumulatedActiveListenMs += deltaMs;
+      if (_accumulatedActiveListenMs >= _playCountThresholdMs) {
+        _notifyTrackStartedOnce(current);
+      }
+    }
+  }
 
   void _notifyTrackStartedOnce(PlayableTrack track) {
     if (_hasStartedCurrentTrack) return;
@@ -1717,13 +1810,13 @@ class FluteAudioHandler extends BaseAudioHandler
           if (autoPlay && !_userPaused) {
             _listeningSegmentTrack = track;
             _listeningSegmentStartedAt = DateTime.now();
+            _ensureListenBaseline(track, fallback: _lastKnownPosition);
             await _serializePlayerOperation<void>(() async {
               if (isCurrent() && !_userPaused && _loadedPlaybackKey == key) {
                 await _player.play();
               }
             });
             if (!isCurrent()) return true;
-            _notifyTrackStartedOnce(track);
           }
           _wantPlaying = autoPlay && !_userPaused;
           _errorMessage = null;
@@ -1937,6 +2030,9 @@ class FluteAudioHandler extends BaseAudioHandler
     } else if (state == FluteProcessingState.ready ||
         state == FluteProcessingState.idle) {
       _cancelStallWatchdog();
+      if (state == FluteProcessingState.ready) {
+        _drainPrefetchQueue();
+      }
     }
     _emitState();
   }
@@ -1948,7 +2044,9 @@ class FluteAudioHandler extends BaseAudioHandler
     if (playing) {
       _listeningSegmentTrack ??= _queueManager.currentTrack;
       _listeningSegmentStartedAt ??= DateTime.now();
+      _ensureListenBaseline(_queueManager.currentTrack, fallback: _player.position);
     } else {
+      _lastListenTrackPosition = null;
       _flushListeningSlice();
       _cancelStallWatchdog();
     }
@@ -1963,6 +2061,7 @@ class FluteAudioHandler extends BaseAudioHandler
         _cancelStallWatchdog();
       }
     }
+    _trackActiveListenProgress(position);
     _maybePrefetchNextTrack(position);
     _maybeTriggerCrossfade(position);
     _emitState();
@@ -2443,6 +2542,10 @@ class FluteAudioHandler extends BaseAudioHandler
     if (_queueManager.repeatMode == FluteRepeatMode.one) {
       _handledCompletionGeneration = -1;
       _lastKnownPosition = Duration.zero;
+      _resetPlayCountSession(
+        trackKey: _loadedPlaybackKey,
+        baselinePosition: Duration.zero,
+      );
       await _player.seek(Duration.zero);
       unawaited(_player.play());
       _emitState();
@@ -2605,8 +2708,24 @@ class FluteAudioHandler extends BaseAudioHandler
     _queuedPrefetchKeys.clear();
   }
 
+  bool _isActiveTrackLoadingOrBuffering() {
+    if (!_wantPlaying || _userPaused) {
+      return false;
+    }
+    final FluteProcessingState state = _player.processingState;
+    return state == FluteProcessingState.loading ||
+        state == FluteProcessingState.buffering;
+  }
+
   void _drainPrefetchQueue() {
     if (_prefetchResumeTimer != null || _pendingPrefetches.isEmpty) return;
+    if (_isActiveTrackLoadingOrBuffering()) {
+      _prefetchResumeTimer = Timer(const Duration(milliseconds: 250), () {
+        _prefetchResumeTimer = null;
+        _drainPrefetchQueue();
+      });
+      return;
+    }
     final DateTime? interactionAt = _lastTrackInteractionAt;
     if (interactionAt != null) {
       final Duration sinceTap = DateTime.now().difference(interactionAt);
@@ -2679,21 +2798,29 @@ class FluteAudioHandler extends BaseAudioHandler
     }
   }
 
-  void _emitState({FluteProcessingState? processingOverride}) {
-    final FluteProcessingState processingState =
-        processingOverride ??
-        (_errorMessage != null
-            ? FluteProcessingState.error
-            : _player.processingState);
+  void _emitState({
+    FluteProcessingState? processingOverride,
+    bool forceStopped = false,
+  }) {
+    final FluteProcessingState processingState = forceStopped
+        ? FluteProcessingState.idle
+        : processingOverride ??
+              (_errorMessage != null
+                  ? FluteProcessingState.error
+                  : _player.processingState);
 
     final PlayableTrack? current = _queueManager.currentTrack;
-    final Duration position = _canRetryNetwork
+    final Duration position = forceStopped
+        ? Duration.zero
+        : _canRetryNetwork
         ? _lastKnownPosition
         : _player.position;
-    final Duration buffered = _player.bufferedPosition;
+    final Duration buffered = forceStopped
+        ? Duration.zero
+        : _player.bufferedPosition;
     final Duration? duration = _player.duration ?? current?.duration;
-    bool isPlaying = _player.playing;
-    if (_optimisticPlaying != null && _errorMessage == null) {
+    bool isPlaying = forceStopped ? false : _player.playing;
+    if (!forceStopped && _optimisticPlaying != null && _errorMessage == null) {
       final DateTime? until = _optimisticPlayingUntil;
       if (until != null && DateTime.now().isBefore(until)) {
         isPlaying = _optimisticPlaying!;

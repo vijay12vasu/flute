@@ -229,7 +229,12 @@ class YouTubeOnlineMusicProvider implements OnlineMusicProvider {
     if (d == null || d < minMusicDuration || d > maxMusicDuration) {
       return false;
     }
-    return entry.title.trim().isNotEmpty;
+    final String title = entry.title.trim();
+    if (title.isEmpty ||
+        RegExp(r'#\s*shorts?\b', caseSensitive: false).hasMatch(title)) {
+      return false;
+    }
+    return true;
   }
 
   /// Maps a [YouTubeCatalogEntry] into an [OnlineTrackResult].

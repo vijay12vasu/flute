@@ -831,11 +831,18 @@ void main() {
       expect(find.text('Resume'), findsWidgets);
       expect(find.byIcon(Icons.drag_handle_rounded), findsNothing);
 
-      // Open Playlist Settings -> Toggle Sort by Most Played ON
+      // Open Playlist Settings -> Verify grouped obsidian sections & Toggle Sort by Most Played ON
       await tester.tap(find.byTooltip('Playlist Settings'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('ORDER & PLAYBACK'), findsOneWidget);
+      expect(find.text('MANAGE PLAYLIST'), findsOneWidget);
       expect(find.text('Sort by Most Played'), findsOneWidget);
+      expect(
+        find.text('Orders by your top listens (5+ sec plays only)'),
+        findsOneWidget,
+      );
+      expect(find.text('Rename Playlist'), findsOneWidget);
       await tester.tap(find.text('Sort by Most Played'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
@@ -1045,6 +1052,9 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('APPEARANCE'), findsOneWidget);
+      expect(find.text('Pure Black AMOLED'), findsOneWidget);
+      expect(find.text('PLAYBACK & AUDIO'), findsOneWidget);
       await tester.scrollUntilVisible(
         find.text('Bluetooth Auto-Resume on Connect'),
         250,
@@ -1052,6 +1062,18 @@ void main() {
       );
       expect(find.text('Bluetooth Auto-Resume on Connect'), findsOneWidget);
       expect(find.textContaining('Wrapped'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('CLOUD & BACKUP'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('CLOUD & BACKUP'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('ACCOUNT'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('ACCOUNT'), findsOneWidget);
 
       // UpNextQueueSheet renders 'N songs • M min left' + 'Previously Played'
       await tester.runAsync(() async {

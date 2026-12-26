@@ -113,6 +113,24 @@ class FloatingIslandOverlayService : Service() {
             syncOverlayLifecycle(context.applicationContext)
         }
 
+        fun forceStop(context: Context) {
+            val appContext = context.applicationContext
+            temporarilyDismissed = true
+            isPlaying = false
+            hasTrack = false
+            currentTrackKey = ""
+            emitVivoSuperXMetadataIfApplicable(appContext)
+            mainHandler.post {
+                activeInstance?.removeOverlayView()
+                try {
+                    appContext.stopService(
+                        Intent(appContext, FloatingIslandOverlayService::class.java),
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+        }
+
         fun updatePlayback(
             context: Context,
             title: String,
@@ -248,6 +266,8 @@ class FloatingIslandOverlayService : Service() {
         temporarilyDismissed = true
         isPlaying = false
         hasTrack = false
+        currentTrackKey = ""
+        emitVivoSuperXMetadataIfApplicable(applicationContext)
         removeOverlayView()
         stopSelf()
         super.onTaskRemoved(rootIntent)

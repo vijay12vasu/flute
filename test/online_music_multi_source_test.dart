@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 import 'package:flute/online_music/aggregated_music_provider.dart';
 import 'package:flute/online_music/deezer/deezer_music_provider.dart';
+import 'package:flute/online_music/lyrics/lrclib_lyrics_service.dart';
 import 'package:flute/online_music/newpipe/newpipe_music_provider.dart';
 import 'package:flute/online_music/online_music_models.dart';
 import 'package:flute/online_music/online_music_provider.dart';
@@ -1214,6 +1218,274 @@ void main() {
       expect(deezer.fetchCalls, 3);
     },
   );
+
+  test(
+    'StrictQueryRelevanceFilter drops Shorts/status/trailer/jukebox junk, supports dotted initials & album intent queries, and keeps soundtrack tracks in Songs',
+    () {
+      const List<OnlineTrackResult> noisyPool = <OnlineTrackResult>[
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.youtube,
+          remoteId: 'junk-short',
+          title: 'Jailer Hukum WhatsApp Status #shorts',
+          artist: 'Reels Hub',
+          durationMs: 42000,
+          encryptedMediaUrl: 'https://www.youtube.com/shorts/abc12345678',
+        ),
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.youtube,
+          remoteId: 'junk-trailer',
+          title: 'Jailer Official Trailer | Rajinikanth',
+          artist: 'Sun TV',
+          durationMs: 145000,
+          encryptedMediaUrl: 'https://www.youtube.com/watch?v=trl12345678',
+        ),
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.youtube,
+          remoteId: 'junk-jukebox',
+          title: 'Jailer Full Album Jukebox',
+          artist: 'Sun TV',
+          durationMs: 1100000,
+          encryptedMediaUrl: 'https://www.youtube.com/watch?v=jb123456789',
+        ),
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.jiosaavn,
+          remoteId: 'js-hukum',
+          title: 'Hukum',
+          artist: 'Anirudh Ravichander',
+          album: 'Jailer',
+          durationMs: 207000,
+          popularityRank: 110000000,
+          encryptedMediaUrl: 'enc-hukum',
+        ),
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.jiosaavn,
+          remoteId: 'js-kaavaalaa',
+          title: 'Kaavaalaa',
+          artist: 'Anirudh Ravichander, Shilpa Rao',
+          album: 'Jailer',
+          durationMs: 190000,
+          popularityRank: 150000000,
+          encryptedMediaUrl: 'enc-kaavaalaa',
+        ),
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.jiosaavn,
+          remoteId: 'js-munbe',
+          title: 'Munbe Vaa',
+          artist: 'A.R. Rahman, Shreya Ghoshal',
+          album: 'Sillunu Oru Kaadhal',
+          durationMs: 360000,
+          popularityRank: 95000000,
+          encryptedMediaUrl: 'enc-munbe',
+        ),
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.jiosaavn,
+          remoteId: 'js-moon',
+          title: 'Moonshadow',
+          artist: 'Cat Stevens',
+          album: 'Teaser',
+          durationMs: 170000,
+          popularityRank: 30000000,
+          encryptedMediaUrl: 'enc-moon',
+        ),
+      ];
+
+      // Movie/album wrapper query keeps official soundtrack tracks and drops Shorts/trailers/jukeboxes.
+      final List<OnlineTrackResult> jailerTracks =
+          StrictQueryRelevanceFilter.filterMergeAndRank(
+            'Jailer movie',
+            noisyPool,
+          );
+      expect(
+        jailerTracks.map((OnlineTrackResult t) => t.title),
+        containsAll(<String>['Kaavaalaa', 'Hukum']),
+      );
+      expect(
+        jailerTracks.any((OnlineTrackResult t) => t.remoteId.startsWith('junk-')),
+        isFalse,
+      );
+
+      final part = StrictQueryRelevanceFilter.partitionByTier(
+        'Jailer movie',
+        jailerTracks,
+      );
+      expect(
+        <String>[
+          if (part.topResult != null) part.topResult!.title,
+          ...part.songs.map((OnlineTrackResult t) => t.title),
+        ],
+        containsAll(<String>['Kaavaalaa', 'Hukum']),
+      );
+      final highlights = StrictQueryRelevanceFilter.deriveHighlights(
+        jailerTracks,
+        query: 'Jailer movie',
+      );
+      expect(highlights.albums.first.title, 'Jailer');
+
+      // Dotted artist initials match cleanly (`"ar rahman"` -> `"A.R. Rahman"`).
+      final List<OnlineTrackResult> arrTracks =
+          StrictQueryRelevanceFilter.filterMergeAndRank(
+            'ar rahman',
+            noisyPool,
+          );
+      expect(arrTracks.map((OnlineTrackResult t) => t.title), contains('Munbe Vaa'));
+
+      // Real album named "Teaser" stays intact (title/artist check only).
+      final List<OnlineTrackResult> moonTracks =
+          StrictQueryRelevanceFilter.filterMergeAndRank(
+            'Moonshadow',
+            noisyPool,
+          );
+      expect(moonTracks.map((OnlineTrackResult t) => t.title), contains('Moonshadow'));
+    },
+  );
+
+  test(
+    'AggregatedOnlineMusicProvider expands Deezer albums and promotes LRCLIB lyric-snippet matches above noisy partial hits',
+    () async {
+      final _RoutingJioSaavn jio = _RoutingJioSaavn(
+        onSearch: (String q) {
+          final String lower = q.toLowerCase();
+          if (lower.contains('save your tears')) {
+            return const <OnlineTrackResult>[
+              OnlineTrackResult(
+                providerId: OnlineSourceProviders.jiosaavn,
+                remoteId: 'js-save-tears',
+                title: 'Save Your Tears',
+                artist: 'The Weeknd',
+                album: 'After Hours',
+                durationMs: 215000,
+                popularityRank: 180000000,
+                encryptedMediaUrl: 'enc-save-tears',
+              ),
+            ];
+          }
+          if (lower.contains('dancing in a crowded room')) {
+            // Simulate noisy partial word hits from general search.
+            return const <OnlineTrackResult>[
+              OnlineTrackResult(
+                providerId: OnlineSourceProviders.youtube,
+                remoteId: 'yt-noise-1',
+                title: 'Dancing In The Crowded Room Beats',
+                artist: 'Random Mix',
+                durationMs: 180000,
+                encryptedMediaUrl: 'https://www.youtube.com/watch?v=noise1',
+              ),
+            ];
+          }
+          return const <OnlineTrackResult>[];
+        },
+      );
+
+      final _AlbumExpandingDeezerProvider deezer =
+          _AlbumExpandingDeezerProvider();
+      final LrclibLyricsService lyrics = LrclibLyricsService(
+        httpClientFactory: () => MockClient((http.Request req) async {
+          return http.Response(
+            jsonEncode(<Map<String, Object?>>[
+              <String, Object?>{
+                'trackName': 'Wrong Title Song',
+                'artistName': 'Other Artist',
+                'plainLyrics': 'Unrelated verse text here',
+              },
+              <String, Object?>{
+                'trackName': 'Save Your Tears',
+                'artistName': 'The Weeknd',
+                'syncedLyrics': '[00:05.00] I saw you dancing in a crowded room',
+              },
+            ]),
+            200,
+          );
+        }),
+      );
+
+      final _FakeYouTubeCatalogGateway emptyYt = _FakeYouTubeCatalogGateway();
+      final AggregatedOnlineMusicProvider aggregated =
+          AggregatedOnlineMusicProvider(
+            jioSaavnProvider: jio,
+            youTubeProvider: YouTubeOnlineMusicProvider(gateway: emptyYt),
+            deezerProvider: deezer,
+            lyricsService: lyrics,
+          );
+      addTearDown(aggregated.close);
+
+      // 1. Lyric snippet prioritizes LRCLIB entry containing the lyrics and puts
+      // the verified song at #1 Top result ahead of noisy partial hits.
+      final OnlineSearchPage lyricPage = await aggregated.searchSongs(
+        'i saw you dancing in a crowded room',
+      );
+      expect(lyricPage.items, isNotEmpty);
+      expect(lyricPage.items.first.title, 'Save Your Tears');
+
+      // 2. Movie/album search expands matching Deezer album tracklist cleanly.
+      final OnlineSearchPage albumPage = await aggregated.searchSongs(
+        'After Hours',
+      );
+      expect(
+        albumPage.items.map((OnlineTrackResult t) => t.title),
+        containsAll(<String>['Blinding Lights', 'After Hours', 'In Your Eyes']),
+      );
+      expect(deezer.albumFetchCalls, 1);
+    },
+  );
+}
+
+class _AlbumExpandingDeezerProvider extends DeezerMusicProvider {
+  int albumFetchCalls = 0;
+
+  @override
+  Future<List<OnlineTrackResult>> searchSongs(
+    String query, {
+    int limit = 25,
+  }) async {
+    if (query.toLowerCase().contains('after hours')) {
+      return const <OnlineTrackResult>[
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.deezer,
+          remoteId: 'dz-ah-1',
+          title: 'After Hours',
+          artist: 'The Weeknd',
+          album: 'After Hours',
+          albumId: '137217782',
+          durationMs: 361000,
+          popularityRank: 920000,
+          encryptedMediaUrl: 'deezer::After Hours::The Weeknd::361000::1',
+        ),
+      ];
+    }
+    return const <OnlineTrackResult>[];
+  }
+
+  @override
+  Future<List<OnlineTrackResult>> fetchAlbumTracks(String albumId) async {
+    albumFetchCalls += 1;
+    if (albumId == '137217782') {
+      return const <OnlineTrackResult>[
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.deezer,
+          remoteId: 'dz-bl',
+          title: 'Blinding Lights',
+          artist: 'The Weeknd',
+          album: 'After Hours',
+          albumId: '137217782',
+          durationMs: 200000,
+          popularityRank: 990000,
+          encryptedMediaUrl: 'deezer::Blinding Lights::The Weeknd::200000::2',
+        ),
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.deezer,
+          remoteId: 'dz-iye',
+          title: 'In Your Eyes',
+          artist: 'The Weeknd',
+          album: 'After Hours',
+          albumId: '137217782',
+          durationMs: 237000,
+          popularityRank: 880000,
+          encryptedMediaUrl: 'deezer::In Your Eyes::The Weeknd::237000::3',
+        ),
+      ];
+    }
+    return const <OnlineTrackResult>[];
+  }
 }
 
 class _FakeDeezerChartProvider extends DeezerMusicProvider {

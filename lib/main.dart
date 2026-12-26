@@ -28,8 +28,8 @@ import 'features/onboarding/presentation/flute_root_shell.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   PaintingBinding.instance.imageCache
-    ..maximumSize = 120
-    ..maximumSizeBytes = 80 << 20;
+    ..maximumSize = 180
+    ..maximumSizeBytes = 100 << 20;
   final AudioSession audioSession = await AudioSession.instance;
   await audioSession.configure(const AudioSessionConfiguration.music());
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

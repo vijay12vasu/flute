@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,7 +13,13 @@ import 'package:flute/audio/playback_snapshot.dart';
 import 'package:flute/audio/queue_manager.dart';
 import 'package:flute/audio/stream_source_resolver.dart';
 import 'package:flute/cloud_providers/cloud_models.dart';
+import 'package:flute/cloud_providers/cloud_provider_registry.dart';
 import 'package:flute/cloud_providers/cloud_storage_provider.dart';
+import 'package:flute/core/database/app_database.dart';
+import 'package:flute/core/network/connectivity_service.dart';
+import 'package:flute/core/providers/app_providers.dart';
+import 'package:flute/core/providers/connectivity_providers.dart';
+import 'package:flute/core/security/secure_storage_service.dart';
 import 'package:flute/online_music/online_music_models.dart';
 import 'package:flute/stream_links/stream_link_models.dart';
 
@@ -110,6 +117,11 @@ class _FakePlayerAdapter implements AudioPlayerAdapter {
     _positionCtrl.add(pos);
   }
 
+  void emitProcessingState(FluteProcessingState state) {
+    _processingState = state;
+    _processingCtrl.add(state);
+  }
+
   void emitCompleted() {
     _playing = false;
     _playingCtrl.add(false);
@@ -186,6 +198,10 @@ class _FakePlayerAdapter implements AudioPlayerAdapter {
   Future<void> seek(Duration position) async {
     seekCalls.add(position);
     _position = position;
+    if (_processingState == FluteProcessingState.completed) {
+      _processingState = FluteProcessingState.ready;
+      _processingCtrl.add(_processingState);
+    }
     _positionCtrl.add(position);
   }
 
@@ -1972,6 +1988,297 @@ void main() {
     expect(container.read(playbackControllerProvider).isPlaying, isFalse);
     expect(statesSeen, <bool>[false, true, false]);
   });
+
+  test(
+    '5-second active listen threshold blocks quick skips & scrubs from incrementing playCount, supports pause/resume accumulation, and resets on repeat-one loop',
+    () async {
+      final _FakePlayerAdapter player = _FakePlayerAdapter();
+      final _FakeStreamResolver resolver = _FakeStreamResolver();
+      final List<int> countedTrackIds = <int>[];
+      final FluteAudioHandler handler = FluteAudioHandler(
+        streamResolver: resolver,
+        playerAdapter: player,
+        onTrackStarted: (PlayableTrack track) async {
+          countedTrackIds.add(track.trackId);
+        },
+      );
+      addTearDown(handler.dispose);
+
+      const PlayableTrack t1 = PlayableTrack(
+        trackId: 101,
+        title: 'First Song',
+        artist: 'Artist A',
+        cloudType: CloudProviderType.googleDrive,
+        remoteFileId: 'drive-101',
+        durationMs: 180000,
+      );
+      const PlayableTrack t2 = PlayableTrack(
+        trackId: 102,
+        title: 'Second Song',
+        artist: 'Artist B',
+        cloudType: CloudProviderType.googleDrive,
+        remoteFileId: 'drive-102',
+        durationMs: 180000,
+      );
+
+      // 1. Start track 1 and listen for only 3s before skipping -> MUST NOT count.
+      await handler.playTracks(<PlayableTrack>[t1, t2]);
+      await Future<void>.delayed(Duration.zero);
+      expect(countedTrackIds, isEmpty);
+      for (int sec = 1; sec <= 3; sec++) {
+        player.emitPosition(Duration(seconds: sec));
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(countedTrackIds, isEmpty);
+
+      // Skip to track 2 before reaching 5s -> track 1 still uncounted.
+      await handler.skipToNext();
+      await Future<void>.delayed(Duration.zero);
+      expect(countedTrackIds, isEmpty);
+
+      // 2. Scrubbing/seeking forward 0:01 -> 0:20 must NOT fake 5 seconds.
+      player.emitPosition(const Duration(seconds: 1));
+      await Future<void>.delayed(Duration.zero);
+      await handler.seek(const Duration(seconds: 20));
+      await Future<void>.delayed(Duration.zero);
+      expect(countedTrackIds, isEmpty);
+
+      // 3. Pause at +2s active listen (total 3s), resume, and listen +1s -> 4s total, not yet 5s.
+      player.emitPosition(const Duration(seconds: 21));
+      await Future<void>.delayed(Duration.zero);
+      player.emitPosition(const Duration(seconds: 22));
+      await Future<void>.delayed(Duration.zero);
+      await handler.pause();
+      await Future<void>.delayed(Duration.zero);
+      await handler.play();
+      await Future<void>.delayed(Duration.zero);
+      player.emitPosition(const Duration(seconds: 23));
+      await Future<void>.delayed(Duration.zero);
+      expect(countedTrackIds, isEmpty);
+
+      // Next 1s reaches 5s active listening -> increments playCount ONCE.
+      player.emitPosition(const Duration(seconds: 24));
+      await Future<void>.delayed(Duration.zero);
+      expect(countedTrackIds, <int>[102]);
+
+      // Subsequent ticks do not double-count inside the same play session.
+      player.emitPosition(const Duration(seconds: 25));
+      await Future<void>.delayed(Duration.zero);
+      expect(countedTrackIds, <int>[102]);
+
+      // 4. Repeat-One loop resets accumulator so another 5s+ play counts cleanly.
+      await handler.setRepeatMode(AudioServiceRepeatMode.one);
+      player.emitCompleted();
+      await Future<void>.delayed(Duration.zero);
+      await player.play();
+      await Future<void>.delayed(Duration.zero);
+      for (int sec = 1; sec <= 5; sec++) {
+        player.emitPosition(Duration(seconds: sec));
+        await Future<void>.delayed(Duration.zero);
+      }
+      expect(countedTrackIds, <int>[102, 102]);
+    },
+  );
+
+  test(
+    'speculative prewarm pauses while active track is buffering and resumes once ready',
+    () async {
+      final _FakePlayerAdapter player = _FakePlayerAdapter();
+      final _FakeStreamResolver resolver = _FakeStreamResolver();
+      final FluteAudioHandler handler = FluteAudioHandler(
+        streamResolver: resolver,
+        playerAdapter: player,
+      );
+      addTearDown(handler.dispose);
+
+      const PlayableTrack active = PlayableTrack(
+        trackId: 201,
+        title: 'Active Song',
+        cloudType: CloudProviderType.googleDrive,
+        remoteFileId: 'drive-201',
+        sourceType: TrackSourceTypes.online,
+        sourceProvider: OnlineSourceProviders.jiosaavn,
+        sourceUrl: 'enc-201',
+      );
+      const PlayableTrack warm = PlayableTrack(
+        trackId: 202,
+        title: 'Warm Song',
+        cloudType: CloudProviderType.googleDrive,
+        remoteFileId: 'drive-202',
+        sourceType: TrackSourceTypes.online,
+        sourceProvider: OnlineSourceProviders.jiosaavn,
+        sourceUrl: 'enc-202',
+      );
+
+      await handler.playTracks(<PlayableTrack>[active]);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      resolver.resolvedTrackSources.clear();
+
+      // Simulate active track buffering -> prewarm must yield bandwidth cleanly.
+      player.emitProcessingState(FluteProcessingState.buffering);
+      await Future<void>.delayed(Duration.zero);
+
+      handler.prewarmTracks(const <PlayableTrack>[warm], maxCount: 2);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(resolver.resolvedTrackSources, isNot(contains('drive-202')));
+
+      // Transition back to ready -> queued prewarm drains immediately.
+      player.emitProcessingState(FluteProcessingState.ready);
+      await Future<void>.delayed(const Duration(milliseconds: 450));
+      expect(resolver.resolvedTrackSources, contains('drive-202'));
+    },
+  );
+
+  test(
+    'onTaskRemoved stops active playback immediately, aborts mid-load resolution, and blocks post-swipe connectivity auto-resume',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+
+      // 1. Active playback stops immediately and enters idle state on onTaskRemoved().
+      final _FakePlayerAdapter player = _FakePlayerAdapter();
+      final _FakeStreamResolver resolver = _FakeStreamResolver();
+      final FluteAudioHandler handler = FluteAudioHandler(
+        streamResolver: resolver,
+        playerAdapter: player,
+      );
+      addTearDown(handler.dispose);
+
+      const PlayableTrack playingTrack = PlayableTrack(
+        trackId: 301,
+        title: 'Running Track',
+        cloudType: CloudProviderType.googleDrive,
+        remoteFileId: 'drive-301',
+        sourceType: TrackSourceTypes.online,
+        sourceProvider: OnlineSourceProviders.jiosaavn,
+        sourceUrl: 'enc-301',
+      );
+      await handler.playTracks(<PlayableTrack>[playingTrack], seedRelatedRadio: false);
+      expect(handler.currentSnapshot.isPlaying, isTrue);
+
+      await handler.onTaskRemoved();
+      expect(player.playing, isFalse);
+      expect(player.stopCalls, greaterThanOrEqualTo(1));
+      expect(handler.currentSnapshot.isPlaying, isFalse);
+      expect(handler.currentSnapshot.processingState, FluteProcessingState.idle);
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.idle,
+      );
+      expect(handler.playbackState.value.playing, isFalse);
+
+      // 2. Mid-resolution load aborts cleanly when onTaskRemoved() fires before stream resolves.
+      final Completer<CloudStreamSource> slowResolve =
+          Completer<CloudStreamSource>();
+      resolver.customTrackStreams['drive-302'] = () => slowResolve.future;
+      const PlayableTrack loadingTrack = PlayableTrack(
+        trackId: 302,
+        title: 'Loading Track',
+        cloudType: CloudProviderType.googleDrive,
+        remoteFileId: 'drive-302',
+        sourceType: TrackSourceTypes.online,
+        sourceProvider: OnlineSourceProviders.jiosaavn,
+        sourceUrl: 'enc-302',
+      );
+      final int loadsBefore = player.loadCalls.length;
+      final Future<void> pendingPlay = handler.playTracks(
+        <PlayableTrack>[loadingTrack],
+        seedRelatedRadio: false,
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      await handler.onTaskRemoved();
+      slowResolve.complete(
+        CloudStreamSource(streamUri: Uri.https('example.test', '/late-302.mp4')),
+      );
+      await pendingPlay;
+
+      expect(player.loadCalls.length, loadsBefore);
+      expect(player.playing, isFalse);
+      expect(handler.currentSnapshot.isPlaying, isFalse);
+      expect(handler.currentSnapshot.processingState, FluteProcessingState.idle);
+
+      // 3. Connectivity recovery (offline -> online) after onTaskRemoved() must NOT auto-resume.
+      final AppDatabase db = AppDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final _ToggleConnectivityService conn = _ToggleConnectivityService();
+      addTearDown(conn.dispose);
+      final _FakePlayerAdapter containerPlayer = _FakePlayerAdapter();
+      addTearDown(containerPlayer.dispose);
+      final _FakeStreamResolver containerResolver = _FakeStreamResolver();
+      final ProviderContainer container = ProviderContainer(
+        overrides: [
+          appDatabaseProvider.overrideWithValue(db),
+          cloudProviderRegistryProvider.overrideWithValue(
+            CloudProviderRegistry(const <CloudStorageProvider>[]),
+          ),
+          secureStorageServiceProvider.overrideWithValue(_InMemSecureStorage()),
+          connectivityServiceProvider.overrideWithValue(conn),
+          streamSourceResolverProvider.overrideWithValue(containerResolver),
+          audioPlayerAdapterOverrideProvider.overrideWithValue(containerPlayer),
+          audioDeviceEventsOverrideProvider.overrideWithValue(
+            const Stream<String>.empty(),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      container.read(connectivityControllerProvider);
+      final FluteAudioHandler wiredHandler = container.read(audioHandlerProvider);
+      await wiredHandler.playTracks(
+        <PlayableTrack>[playingTrack],
+        seedRelatedRadio: false,
+      );
+      final int playsBeforeSwipe = containerPlayer.playCalls;
+      await wiredHandler.onTaskRemoved();
+
+      conn.emit(false);
+      await Future<void>.delayed(Duration.zero);
+      conn.emit(true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      expect(containerPlayer.playCalls, playsBeforeSwipe);
+      expect(containerPlayer.playing, isFalse);
+      expect(wiredHandler.currentSnapshot.isPlaying, isFalse);
+    },
+  );
+}
+
+class _ToggleConnectivityService implements ConnectivityService {
+  final StreamController<bool> _ctrl = StreamController<bool>.broadcast();
+  bool _online = true;
+
+  void emit(bool online) {
+    _online = online;
+    if (!_ctrl.isClosed) {
+      _ctrl.add(online);
+    }
+  }
+
+  @override
+  Future<bool> checkOnline() async => _online;
+
+  @override
+  Stream<bool> get onStatusChanged => _ctrl.stream;
+
+  @override
+  void dispose() => _ctrl.close();
+}
+
+class _InMemSecureStorage implements SecureStorageService {
+  final Map<String, String> _values = <String, String>{};
+
+  @override
+  Future<void> clearAll() async => _values.clear();
+
+  @override
+  Future<void> delete({required String key}) async => _values.remove(key);
+
+  @override
+  Future<String?> read({required String key}) async => _values[key];
+
+  @override
+  Future<void> write({required String key, required String value}) async =>
+      _values[key] = value;
 }
 
 class _DelayedPlayPausePlayer extends _FakePlayerAdapter {

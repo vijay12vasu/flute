@@ -478,11 +478,11 @@ class JustAudioPlayerAdapter
           ),
           audioLoadConfiguration: const AudioLoadConfiguration(
             androidLoadControl: AndroidLoadControl(
-              minBufferDuration: Duration(seconds: 8),
-              maxBufferDuration: Duration(seconds: 30),
-              bufferForPlaybackDuration: Duration(milliseconds: 350),
+              minBufferDuration: Duration(seconds: 15),
+              maxBufferDuration: Duration(seconds: 45),
+              bufferForPlaybackDuration: Duration(milliseconds: 500),
               bufferForPlaybackAfterRebufferDuration: Duration(
-                milliseconds: 750,
+                milliseconds: 1500,
               ),
               prioritizeTimeOverSizeThresholds: true,
             ),

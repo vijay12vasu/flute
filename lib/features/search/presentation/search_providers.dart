@@ -10,10 +10,10 @@ import '../../../core/database/app_database.dart';
 import '../../../core/database/library_repository.dart';
 import '../../../core/database/recent_search_repository.dart';
 import '../../../core/providers/app_providers.dart';
-import '../../../online_music/online_music_models.dart';
-import '../../../online_music/online_music_provider.dart';
+import '../../../online_music/online_music.dart';
 import '../../../stream_links/stream_link_models.dart';
 import '../../onboarding/presentation/auth_session_provider.dart';
+import 'search_personalization.dart';
 
 /// Watches played-only recent items (tracks and opened artists/albums) for
 /// the Spotify-style Search Recent section.
@@ -238,19 +238,20 @@ class OnlineSearchState {
   }
 }
 
-/// Manages blazing-fast (`100ms` suggestions + `120ms` debounce at `>= 2` chars)
-/// progressive first-byte live-typing online search, played-only history,
+/// Manages fast (`100ms` suggestions + `150ms` debounce at `>= 2` chars)
+/// progressive first-byte live-typing online search, 0ms instant local hits,
 /// RAM pre-warming for top hits, pagination, and zero raw `TimeoutException` UI
 /// leakage.
 class OnlineSearchController extends Notifier<OnlineSearchState> {
   static const Duration _suggestDebounceDelay = Duration(milliseconds: 100);
-  static const Duration _searchDebounceDelay = Duration(milliseconds: 120);
+  static const Duration _searchDebounceDelay = Duration(milliseconds: 150);
   static const int defaultPageLimit = 30;
 
   Timer? _suggestDebounce;
   Timer? _searchDebounce;
   StreamSubscription<OnlineSearchPage>? _progressiveSubscription;
   int _searchGeneration = 0;
+  int? _lastAccountId;
 
   @override
   OnlineSearchState build() {
@@ -272,9 +273,145 @@ class OnlineSearchController extends Notifier<OnlineSearchState> {
     }
   }
 
+  ({SearchPersonalProfile profile, String? learnedKey, int? accountId})
+  _readPersonalization(String query, {int? accountId}) {
+    int? resolvedAccountId = accountId ?? _lastAccountId;
+    if (resolvedAccountId == null) {
+      try {
+        resolvedAccountId = ref.read(authSessionProvider).value?.id;
+      } catch (_) {
+        resolvedAccountId = null;
+      }
+    }
+    if (resolvedAccountId != null) {
+      _lastAccountId = resolvedAccountId;
+    }
+    SearchPersonalProfile profile = SearchPersonalProfile.empty;
+    if (resolvedAccountId != null) {
+      try {
+        profile = ref.read(searchPersonalProfileProvider(resolvedAccountId));
+      } catch (_) {}
+    }
+    String? learnedKey;
+    try {
+      learnedKey = ref
+          .read(searchClickLearningProvider.notifier)
+          .bestLearnedKeyForQuery(query);
+    } catch (_) {}
+    return (
+      profile: profile,
+      learnedKey: learnedKey,
+      accountId: resolvedAccountId,
+    );
+  }
+
+  List<OnlineTrackResult> _instantLocalMatches(
+    String query, {
+    required SearchPersonalProfile profile,
+    required String? learnedKey,
+    required int? accountId,
+  }) {
+    if (accountId == null) {
+      return const <OnlineTrackResult>[];
+    }
+    try {
+      final List<Track> localTracks =
+          ref.read(allAccountTracksProvider(accountId)).value ??
+          const <Track>[];
+      if (localTracks.isEmpty) {
+        return const <OnlineTrackResult>[];
+      }
+      final List<OnlineTrackResult> candidates = <OnlineTrackResult>[];
+      for (final Track t in localTracks) {
+        final String provider =
+            (t.sourceProvider?.trim().isNotEmpty ?? false)
+            ? t.sourceProvider!.trim()
+            : OnlineSourceProviders.directUrl;
+        final String url = (t.sourceUrl?.trim().isNotEmpty ?? false)
+            ? t.sourceUrl!.trim()
+            : t.remoteFileId;
+        final int popRank = provider == OnlineSourceProviders.jiosaavn
+            ? (t.isFavorite ? 25000000 : (t.playCount > 0 ? 5000000 : 1000000))
+            : (t.isFavorite
+                  ? 750000
+                  : (t.playCount * 40000).clamp(150000, 700000));
+        candidates.add(
+          OnlineTrackResult(
+            providerId: provider,
+            remoteId: t.remoteFileId,
+            title: t.title,
+            artist: t.artist,
+            album: t.album,
+            durationMs: t.durationMs,
+            encryptedMediaUrl: url,
+            artworkUrl: t.artworkUrl,
+            popularityRank: popRank,
+          ),
+        );
+      }
+      return StrictQueryRelevanceFilter.filterMergeAndRank(
+        query,
+        candidates,
+        personalProfile: profile,
+        learnedTrackKey: learnedKey,
+      ).take(6).toList(growable: false);
+    } catch (_) {
+      return const <OnlineTrackResult>[];
+    }
+  }
+
+  List<OnlineTrackResult> _mergeInstantAndOnline({
+    required String query,
+    required List<OnlineTrackResult> instantLocal,
+    required List<OnlineTrackResult> onlineItems,
+    required SearchPersonalProfile profile,
+    required String? learnedKey,
+  }) {
+    if (instantLocal.isEmpty) {
+      return onlineItems;
+    }
+    if (onlineItems.isEmpty) {
+      return instantLocal;
+    }
+    final Set<String> seenDedupe = onlineItems
+        .map(StrictQueryRelevanceFilter.dedupeKey)
+        .toSet();
+    final Set<String> seenCanonical = onlineItems
+        .map(
+          (OnlineTrackResult t) =>
+              SearchQueryAnalyzer.canonicalTrackKey(t.title, t.artist),
+        )
+        .where((String k) => k.isNotEmpty)
+        .toSet();
+    final List<OnlineTrackResult> combined = <OnlineTrackResult>[
+      ...onlineItems,
+    ];
+    for (final OnlineTrackResult local in instantLocal) {
+      final String dk = StrictQueryRelevanceFilter.dedupeKey(local);
+      final String ck = SearchQueryAnalyzer.canonicalTrackKey(
+        local.title,
+        local.artist,
+      );
+      if (seenDedupe.contains(dk) ||
+          (ck.isNotEmpty && seenCanonical.contains(ck))) {
+        continue;
+      }
+      combined.add(local);
+    }
+    return StrictQueryRelevanceFilter.filterMergeAndRank(
+      query,
+      combined,
+      personalProfile: profile,
+      learnedTrackKey: learnedKey,
+    );
+  }
+
   /// Updates the active query and triggers `100ms` live suggestions plus
-  /// `120ms` progressive first-byte playable results at `>= 2` characters.
-  void setQuery(String rawQuery) {
+  /// `0ms` instant local hits and `150ms` progressive playable results at `>= 2` chars.
+  void setQuery(String rawQuery, {int? accountId}) {
+    if (accountId != null) {
+      _lastAccountId = accountId;
+    }
     final String trimmed = rawQuery.trim();
     final int queryGeneration = ++_searchGeneration;
     _suggestDebounce?.cancel();
@@ -292,16 +429,27 @@ class OnlineSearchController extends Notifier<OnlineSearchState> {
       return;
     }
 
+    final personalization = _readPersonalization(
+      trimmed,
+      accountId: accountId,
+    );
+    final List<OnlineTrackResult> instantLocal = _instantLocalMatches(
+      trimmed,
+      profile: personalization.profile,
+      learnedKey: personalization.learnedKey,
+      accountId: personalization.accountId,
+    );
+
     state = state.copyWith(
       query: rawQuery,
-      isLoading: true,
-      isPartialRefreshing: false,
+      isLoading: instantLocal.isEmpty,
+      isPartialRefreshing: instantLocal.isNotEmpty,
       isLoadingMore: false,
       suggestions: const <String>[],
-      results: const <OnlineTrackResult>[],
+      results: instantLocal,
       artists: const <OnlineArtistHighlight>[],
       albums: const <OnlineAlbumHighlight>[],
-      total: 0,
+      total: instantLocal.length,
       clearCorrectedQuery: true,
       showSuggestions: false,
       page: 1,
@@ -336,12 +484,16 @@ class OnlineSearchController extends Notifier<OnlineSearchState> {
         trimmed,
         sourceFilter: filter,
         requestGeneration: queryGeneration,
+        instantLocal: instantLocal,
       );
     });
   }
 
   /// Executes a progressive page-1 search immediately (keyboard submit/Retry).
-  Future<void> submitNow([String? overrideQuery]) async {
+  Future<void> submitNow([String? overrideQuery, int? accountId]) async {
+    if (accountId != null) {
+      _lastAccountId = accountId;
+    }
     _suggestDebounce?.cancel();
     _searchDebounce?.cancel();
     final int queryGeneration = ++_searchGeneration;
@@ -353,10 +505,21 @@ class OnlineSearchController extends Notifier<OnlineSearchState> {
       return;
     }
 
+    final personalization = _readPersonalization(
+      target,
+      accountId: accountId,
+    );
+    final List<OnlineTrackResult> instantLocal = _instantLocalMatches(
+      target,
+      profile: personalization.profile,
+      learnedKey: personalization.learnedKey,
+      accountId: personalization.accountId,
+    );
+
     state = state.copyWith(
       query: overrideQuery ?? state.query,
-      isLoading: true,
-      isPartialRefreshing: false,
+      isLoading: instantLocal.isEmpty,
+      isPartialRefreshing: instantLocal.isNotEmpty,
       isLoadingMore: false,
       showSuggestions: false,
       page: 1,
@@ -364,15 +527,16 @@ class OnlineSearchController extends Notifier<OnlineSearchState> {
       clearError: true,
       clearLoadMoreError: true,
       isNetworkError: false,
-      results: const <OnlineTrackResult>[],
+      results: instantLocal,
       artists: const <OnlineArtistHighlight>[],
       albums: const <OnlineAlbumHighlight>[],
-      total: 0,
+      total: instantLocal.length,
     );
     await _executeSearch(
       target,
       sourceFilter: state.sourceFilter,
       requestGeneration: queryGeneration,
+      instantLocal: instantLocal,
     );
   }
 
@@ -506,6 +670,7 @@ class OnlineSearchController extends Notifier<OnlineSearchState> {
     String query, {
     required OnlineSearchSourceFilter sourceFilter,
     required int requestGeneration,
+    List<OnlineTrackResult> instantLocal = const <OnlineTrackResult>[],
   }) async {
     if (requestGeneration != _searchGeneration) return;
     final int generation = requestGeneration;
@@ -516,27 +681,46 @@ class OnlineSearchController extends Notifier<OnlineSearchState> {
       unawaited(previousSub.cancel());
     }
 
+    final personalization = _readPersonalization(query);
+    final OnlineMusicProvider provider = ref.read(onlineMusicProvider);
     final Completer<void> done = Completer<void>();
-    final Stream<OnlineSearchPage> stream = ref
-        .read(onlineMusicProvider)
-        .searchSongsProgressive(
-          query,
-          page: 1,
-          limit: defaultPageLimit,
-          sourceFilter: sourceFilter,
-        );
+    final Stream<OnlineSearchPage> stream =
+        provider is AggregatedOnlineMusicProvider
+        ? provider.searchSongsProgressive(
+            query,
+            page: 1,
+            limit: defaultPageLimit,
+            sourceFilter: sourceFilter,
+            personalProfile: personalization.profile,
+            learnedTrackKey: personalization.learnedKey,
+          )
+        : provider.searchSongsProgressive(
+            query,
+            page: 1,
+            limit: defaultPageLimit,
+            sourceFilter: sourceFilter,
+          );
 
     _progressiveSubscription = stream.listen(
       (OnlineSearchPage page) {
         if (!ref.mounted || generation != _searchGeneration) {
           return;
         }
+        final List<OnlineTrackResult> mergedResults = _mergeInstantAndOnline(
+          query: page.correctedQuery ?? query,
+          instantLocal: instantLocal,
+          onlineItems: page.items,
+          profile: personalization.profile,
+          learnedKey: personalization.learnedKey,
+        );
+        final bool keepOfflineLocalErrorSuppression =
+            page.serversUnreachable && instantLocal.isNotEmpty;
         state = state.copyWith(
           isLoading: false,
           isPartialRefreshing: page.isPartial,
           isLoadingMore: false,
           showSuggestions: false,
-          results: page.items,
+          results: mergedResults,
           artists: page.artists.isNotEmpty || !page.isPartial
               ? page.artists
               : state.artists,
@@ -546,17 +730,24 @@ class OnlineSearchController extends Notifier<OnlineSearchState> {
           correctedQuery: page.correctedQuery ?? state.correctedQuery,
           page: page.page,
           hasMore: page.hasMore,
-          total: page.total,
-          clearError: page.serversUnreachable == false,
-          errorMessage: page.serversUnreachable
+          total: mergedResults.length > page.total
+              ? mergedResults.length
+              : page.total,
+          clearError:
+              page.serversUnreachable == false ||
+              keepOfflineLocalErrorSuppression,
+          errorMessage:
+              (page.serversUnreachable && !keepOfflineLocalErrorSuppression)
               ? "Couldn't reach music servers — Retry"
               : null,
           clearLoadMoreError: true,
-          isNetworkError: page.serversUnreachable,
-          serversUnreachable: page.serversUnreachable,
+          isNetworkError:
+              page.serversUnreachable && !keepOfflineLocalErrorSuppression,
+          serversUnreachable:
+              page.serversUnreachable && !keepOfflineLocalErrorSuppression,
         );
-        if (page.items.isNotEmpty) {
-          _prewarmTopSearchHits(page.items);
+        if (mergedResults.isNotEmpty) {
+          _prewarmTopSearchHits(mergedResults);
         }
       },
       onError: (Object error) {

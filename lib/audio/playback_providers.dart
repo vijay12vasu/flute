@@ -10,10 +10,13 @@ import '../core/database/app_database.dart';
 import '../core/database/library_repository.dart';
 import '../core/database/playback_state_repository.dart';
 import '../core/providers/app_providers.dart';
+import '../core/providers/connectivity_providers.dart';
 import '../core/services/native_device_features.dart';
+import '../core/services/search_click_learning_service.dart';
 import '../core/services/user_taste_profile_service.dart';
 import '../online_music/online_music_models.dart';
 import '../online_music/online_music_provider.dart';
+import '../online_music/shared_http_client.dart';
 import '../online_music/track_language_detector.dart';
 import 'flute_audio_handler.dart';
 import 'audio_player_adapter.dart';
@@ -79,6 +82,13 @@ audioHandlerProvider = Provider<FluteAudioHandler>((Ref ref) {
         track.trackId,
         isPrivateSession: isPrivate,
       );
+      if (!isPrivate) {
+        try {
+          await ref
+              .read(searchClickLearningServiceProvider)
+              .confirmEngagedPlay(track.remoteFileId);
+        } catch (_) {}
+      }
     },
     onListeningSlice:
         ({
@@ -347,8 +357,22 @@ audioHandlerProvider = Provider<FluteAudioHandler>((Ref ref) {
         })
         .catchError((Object _) {}),
   );
+  final ProviderSubscription<bool> connectivityRetrySub = ref.listen<bool>(
+    connectivityControllerProvider.select((ConnectivityState s) => s.isOnline),
+    (bool? prevOnline, bool isOnline) {
+      unawaited(ref.read(activeNetworkTransportProvider.notifier).refresh());
+      if (prevOnline == false && isOnline) {
+        SharedHttpClientPool.instance.reset();
+        if (handler.currentSnapshot.canRetryNetwork && !handler.isUserPaused) {
+          unawaited(handler.retryPlayback());
+        }
+      }
+    },
+  );
+
   ref.onDispose(() {
     prefSub.close();
+    connectivityRetrySub.close();
     widgetSyncSub.cancel();
     shakeSub.cancel();
     deviceSub.cancel();

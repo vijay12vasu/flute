@@ -677,6 +677,7 @@ void main() {
       await tester.pump();
 
       // 2. Switch to Search tab & test 2-char Live Typing without pressing Enter
+      onlineMusic.queriedTerms.clear();
       await tester.tap(
         find.descendant(
           of: find.byKey(const ValueKey<String>('flute_navigation_dock')),

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../theme/aurora_colors.dart';
 
 /// Displays an online track's network cover artwork with rounded or circular
-/// clipping and a clean Aurora Glass icon fallback on null, loading, or error.
+/// clipping, DPR-exact decoding, and a clean fallback on null, loading, or error.
 class OnlineTrackArtwork extends StatelessWidget {
   /// Creates an [OnlineTrackArtwork].
   const OnlineTrackArtwork({
@@ -62,17 +62,19 @@ class OnlineTrackArtwork extends StatelessWidget {
       return _frame(fallback);
     }
 
+    final double dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 3.0);
+    final int targetPx = (size * dpr).round().clamp(1, 1024);
+    final int decodePx = cacheSize != null
+        ? cacheSize!.clamp(1, targetPx)
+        : targetPx;
+
     final Widget image = Image.network(
       trimmed,
       width: size,
       height: size,
       fit: BoxFit.cover,
-      cacheWidth: cacheSize == null
-          ? (size * 2).ceil()
-          : cacheSize!.clamp(1, (size * 2).ceil()),
-      cacheHeight: cacheSize == null
-          ? (size * 2).ceil()
-          : cacheSize!.clamp(1, (size * 2).ceil()),
+      cacheWidth: decodePx,
+      cacheHeight: decodePx,
       filterQuality: FilterQuality.low,
       gaplessPlayback: true,
       loadingBuilder:
@@ -95,45 +97,22 @@ class OnlineTrackArtwork extends StatelessWidget {
       child: SizedBox(
         width: size,
         height: size,
-        child: isCircular
-            ? ClipOval(
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: <Widget>[
-                    child,
-                    IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: rimColor, width: 0.5),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            : ClipRRect(
-                borderRadius: radius,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: <Widget>[
-                    child,
-                    IgnorePointer(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          borderRadius: radius,
-                          border: Border.all(
-                            color: showBorder || borderColor != null
-                                ? borderColor ?? AuroraColors.glassBorder
-                                : rimColor,
-                            width: 0.5,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            shape: isCircular ? BoxShape.circle : BoxShape.rectangle,
+            borderRadius: isCircular ? null : radius,
+            border: Border.all(
+              color: showBorder || borderColor != null
+                  ? borderColor ?? AuroraColors.glassBorder
+                  : rimColor,
+              width: 0.5,
+            ),
+          ),
+          child: isCircular
+              ? ClipOval(child: child)
+              : ClipRRect(borderRadius: radius, child: child),
+        ),
       ),
     );
   }

@@ -156,6 +156,10 @@ class JioSaavnMusicProvider implements OnlineMusicProvider {
       );
       final Future<List<OnlineTrackResult>> albumExpansionFuture = page == 1
           ? _fetchTopAlbumExpansionTracks(client, query: trimmedQuery)
+                .timeout(
+                  const Duration(milliseconds: 1500),
+                  onTimeout: () => const <OnlineTrackResult>[],
+                )
           : Future<List<OnlineTrackResult>>.value(const <OnlineTrackResult>[]);
 
       final _ParsedSongPage songPage = await songPageFuture;
@@ -412,7 +416,7 @@ class JioSaavnMusicProvider implements OnlineMusicProvider {
 
       final http.Response response = await client
           .get(albumSearchUri, headers: _requestHeaders)
-          .timeout(const Duration(milliseconds: 2500));
+          .timeout(const Duration(milliseconds: 1000));
       if (response.statusCode != 200) {
         return const <OnlineTrackResult>[];
       }
@@ -490,7 +494,7 @@ class JioSaavnMusicProvider implements OnlineMusicProvider {
 
       final http.Response response = await client
           .get(detailUri, headers: _requestHeaders)
-          .timeout(const Duration(milliseconds: 2500));
+          .timeout(const Duration(milliseconds: 1100));
       if (response.statusCode != 200) {
         return const <OnlineTrackResult>[];
       }

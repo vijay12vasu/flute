@@ -1360,6 +1360,152 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'SearchScreen shows 0ms local Favorites hits immediately on 360x640, merges deduped online results, auto-dismisses suggestions, and hides provider names',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(360, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final AppDatabase db = AppDatabase(NativeDatabase.memory());
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 50));
+        await db.close();
+      });
+
+      final Completer<List<OnlineTrackResult>> slowOnline =
+          Completer<List<OnlineTrackResult>>();
+      final _DelayedSearchProvider delayedProvider =
+          _DelayedSearchProvider(slowOnline.future);
+
+      final CloudStorageProvider cloud = _SearchTestCloudProvider();
+      final CloudProviderRegistry cloudRegistry = CloudProviderRegistry(
+        <CloudStorageProvider>[cloud],
+      );
+      final LibraryRepository libraryRepo = LibraryRepository(
+        database: db,
+        registry: cloudRegistry,
+        streamLinks: StreamLinkResolverRegistry(const <StreamLinkResolver>[]),
+        onlineMusic: delayedProvider,
+      );
+      final CloudAccount account = await libraryRepo.connectAccount(
+        CloudProviderType.googleDrive,
+      );
+      final Track favTrack = await libraryRepo.addOnlineTrack(
+        cloudAccountId: account.id,
+        cloudType: CloudProviderType.googleDrive,
+        track: const OnlineTrackResult(
+          providerId: OnlineSourceProviders.jiosaavn,
+          remoteId: 'fav-101',
+          title: 'Starlight Drive',
+          artist: 'Nova Pulse',
+          album: 'Neon Sky',
+          durationMs: 210000,
+          encryptedMediaUrl: 'enc-starlight',
+        ),
+        inLibrary: false,
+      );
+      await libraryRepo.toggleFavorite(favTrack.id);
+
+      final _StubPlayerAdapter player = _StubPlayerAdapter();
+      final FluteAudioHandler handler = FluteAudioHandler(
+        streamResolver: LibraryStreamSourceResolver(libraryRepo),
+        playerAdapter: player,
+        queueManager: QueueManager(),
+      );
+      addTearDown(handler.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appDatabaseProvider.overrideWithValue(db),
+            cloudProviderRegistryProvider.overrideWithValue(cloudRegistry),
+            streamLinkResolverRegistryProvider.overrideWithValue(
+              StreamLinkResolverRegistry(const <StreamLinkResolver>[]),
+            ),
+            onlineMusicProvider.overrideWithValue(delayedProvider),
+            connectivityServiceProvider.overrideWithValue(
+              _OnlineConnectivity(),
+            ),
+            audioHandlerProvider.overrideWithValue(handler),
+          ],
+          child: MaterialApp(
+            home: Scaffold(body: SearchScreen(account: account)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Type 2+ chars -> instant 0ms local Favorites match appears BEFORE 150ms online search fires!
+      await tester.enterText(find.byType(TextField).last, 'starlight');
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.text('Starlight Drive'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+
+      // Advance past 150ms debounce and complete online response containing a duplicate Starlight Drive + a new online hit.
+      await tester.pump(const Duration(milliseconds: 160));
+      slowOnline.complete(const <OnlineTrackResult>[
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.deezer,
+          remoteId: 'dz-starlight',
+          title: 'Starlight Drive',
+          artist: 'Nova Pulse',
+          album: 'Neon Sky',
+          durationMs: 210000,
+          encryptedMediaUrl: 'deezer::Starlight Drive::Nova Pulse::210000::1',
+        ),
+        OnlineTrackResult(
+          providerId: OnlineSourceProviders.jiosaavn,
+          remoteId: 'jio-starlight-2',
+          title: 'Starlight Echo',
+          artist: 'Velvet Echo',
+          album: 'Midnight',
+          durationMs: 198000,
+          popularityRank: 18000000,
+          encryptedMediaUrl: 'enc-starlight-2',
+        ),
+      ]);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 80));
+
+      // Duplicate is merged cleanly (no double row) and new hit appears
+      expect(find.text('Starlight Drive'), findsOneWidget);
+      expect(find.text('Starlight Echo'), findsOneWidget);
+      // Suggestion chips stay auto-dismissed once live results populate
+      expect(find.byType(ActionChip), findsNothing);
+      // Online provider names stay 100% hidden
+      expect(find.textContaining('JioSaavn'), findsNothing);
+      expect(find.textContaining('Deezer'), findsNothing);
+      expect(find.textContaining('YouTube'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _DelayedSearchProvider extends _FakeOnlineMusicProvider {
+  _DelayedSearchProvider(this._page1Future);
+
+  final Future<List<OnlineTrackResult>> _page1Future;
+
+  @override
+  Future<OnlineSearchPage> searchSongs(
+    String query, {
+    int page = 1,
+    int limit = 30,
+    OnlineSearchSourceFilter sourceFilter = OnlineSearchSourceFilter.all,
+  }) async {
+    searchedPages.add((query, page));
+    final List<OnlineTrackResult> items = await _page1Future;
+    return OnlineSearchPage(
+      items: items,
+      page: page,
+      hasMore: false,
+      total: items.length,
+    );
+  }
 }
 
 class _DiscoverableTrendingProvider extends _FakeOnlineMusicProvider

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../network/connectivity_service.dart';
+import '../../online_music/shared_http_client.dart';
 
 /// Immutable UI connectivity banner state.
 @immutable
@@ -51,6 +52,9 @@ class ConnectivityController extends Notifier<ConnectivityState> {
     final StreamSubscription<bool> sub = service.onStatusChanged.listen((
       bool online,
     ) {
+      if (state.isOnline != online) {
+        SharedHttpClientPool.instance.reset();
+      }
       state = state.copyWith(
         isOnline: online,
         bannerDismissed: online ? false : state.bannerDismissed,
@@ -62,10 +66,14 @@ class ConnectivityController extends Notifier<ConnectivityState> {
 
   /// Actively probes connectivity and returns the updated online status.
   Future<bool> checkNow() async {
+    final bool previous = state.isOnline;
     state = state.copyWith(isChecking: true);
     final bool online = await ref
         .read(connectivityServiceProvider)
         .checkOnline();
+    if (previous != online) {
+      SharedHttpClientPool.instance.reset();
+    }
     state = state.copyWith(
       isOnline: online,
       isChecking: false,

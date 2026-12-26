@@ -91,6 +91,7 @@
         <service
             android:name="com.ryanheise.audioservice.AudioService"
             android:foregroundServiceType="mediaPlayback"
+            android:stopWithTask="false"
             android:exported="true"
             tools:ignore="Instantiatable">
             <intent-filter>
@@ -100,6 +101,12 @@
 
         <service
             android:name=".FloatingIslandOverlayService"
+            android:stopWithTask="false"
+            android:exported="false" />
+
+        <service
+            android:name=".FluteTaskCleanupService"
+            android:stopWithTask="false"
             android:exported="false" />
 
         <receiver

@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Flute's 5-bar symmetrical diamond soundwave brand mark.
+/// Flute's violet layered-wave eighth-note brand mark.
 class FluteLogoMark extends StatelessWidget {
   /// Creates an [FluteLogoMark].
   const FluteLogoMark({super.key, this.size = 76, this.glowStrength = 1});

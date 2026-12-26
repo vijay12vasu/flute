@@ -5,9 +5,9 @@ import 'package:flute/core/widgets/flute_logo.dart';
 import 'package:flute/core/widgets/flute_logo_mark.dart';
 
 void main() {
-  testWidgets('FluteLogoMark and FluteLogo render diamond soundwave asset', (
-    WidgetTester tester,
-  ) async {
+  testWidgets(
+    'FluteLogoMark and FluteLogo render violet layered-wave eighth-note asset',
+    (WidgetTester tester) async {
     tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);

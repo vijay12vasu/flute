@@ -185,11 +185,23 @@ class LrclibLyricsService {
         return const <({String trackName, String artistName})>[];
       }
 
-      final List<({String trackName, String artistName})> hits =
-          <({String trackName, String artistName})>[];
-      final Set<String> seen = <String>{};
+      final String normSnippet = clean
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^\p{L}\p{N}\s]+', unicode: true), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      final List<String> snippetTokens = normSnippet
+          .split(' ')
+          .where((String w) => w.length >= 2)
+          .toList(growable: false);
+
+      final Map<String, ({String trackName, String artistName, int score})>
+      scored =
+          <String, ({String trackName, String artistName, int score})>{};
+      int orderBias = decoded.length;
       for (final Map<String, dynamic> entry
           in decoded.whereType<Map<String, dynamic>>()) {
+        orderBias -= 1;
         final String trackName = ((entry['trackName'] as String?) ?? '').trim();
         final String artistName = sanitizeArtistForLyrics(
           entry['artistName'] as String?,
@@ -197,16 +209,48 @@ class LrclibLyricsService {
         if (trackName.isEmpty) {
           continue;
         }
-        final String key =
-            '${trackName.toLowerCase()}::${artistName.toLowerCase()}';
-        if (seen.add(key)) {
-          hits.add((trackName: trackName, artistName: artistName));
-          if (hits.length >= limit) {
-            break;
+        final String rawLyrics =
+            ((entry['plainLyrics'] as String?) ??
+                    (entry['syncedLyrics'] as String?) ??
+                    '')
+                .toLowerCase()
+                .replaceAll(_lrcLineTag, ' ')
+                .replaceAll(RegExp(r'[^\p{L}\p{N}\s]+', unicode: true), ' ')
+                .replaceAll(RegExp(r'\s+'), ' ')
+                .trim();
+        int score = orderBias;
+        if (rawLyrics.isNotEmpty && normSnippet.isNotEmpty) {
+          if (rawLyrics.contains(normSnippet)) {
+            score += 5000;
+          } else if (snippetTokens.isNotEmpty) {
+            final int tokenHits = snippetTokens
+                .where((String t) => rawLyrics.contains(t))
+                .length;
+            score += tokenHits * 250;
           }
         }
+        if (((entry['syncedLyrics'] as String?) ?? '').trim().isNotEmpty) {
+          score += 50;
+        }
+        final String key =
+            '${trackName.toLowerCase()}::${artistName.toLowerCase()}';
+        final existing = scored[key];
+        if (existing == null || score > existing.score) {
+          scored[key] = (
+            trackName: trackName,
+            artistName: artistName,
+            score: score,
+          );
+        }
       }
-      return List<({String trackName, String artistName})>.unmodifiable(hits);
+
+      final List<({String trackName, String artistName, int score})> sorted =
+          scored.values.toList()..sort((a, b) => b.score.compareTo(a.score));
+      return List<({String trackName, String artistName})>.unmodifiable(
+        sorted
+            .take(limit)
+            .map((e) => (trackName: e.trackName, artistName: e.artistName)),
+      );
     } catch (_) {
       return const <({String trackName, String artistName})>[];
     } finally {

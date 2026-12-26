@@ -804,13 +804,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 600));
       await tester.pump();
       await tester.scrollUntilVisible(
-        find.text('Pure Black'),
+        find.text('APPEARANCE'),
         140,
         scrollable: find.byType(Scrollable).last,
       );
+      await tester.ensureVisible(find.text('APPEARANCE'));
+      await tester.pump();
+      expect(find.text('APPEARANCE'), findsOneWidget);
       await tester.ensureVisible(find.text('Pure Black'));
       await tester.pump();
-      expect(find.text('Appearance'), findsOneWidget);
       await tester.tap(find.text('Pure Black'));
       await tester.pump();
       expect(storage.values['flute_theme_surface_mode'], 'true_black');

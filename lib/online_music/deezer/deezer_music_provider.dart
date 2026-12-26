@@ -37,6 +37,41 @@ class DeezerMusicProvider {
     return _fetchTrackList(uri);
   }
 
+  /// Searches Deezer albums for [query] returning matching album IDs and titles.
+  Future<List<({String id, String title, String? artist})>> searchAlbums(
+    String query, {
+    int limit = 2,
+  }) async {
+    final String trimmed = query.trim();
+    if (trimmed.isEmpty) {
+      return const <({String id, String title, String? artist})>[];
+    }
+    final Uri uri = Uri.https(
+      'api.deezer.com',
+      '/search/album',
+      <String, String>{'q': trimmed, 'limit': limit.toString()},
+    );
+    final Map<String, dynamic>? json = await _getJson(uri);
+    final Object? data = json?['data'];
+    if (data is! List<dynamic>) {
+      return const <({String id, String title, String? artist})>[];
+    }
+    final List<({String id, String title, String? artist})> albums =
+        <({String id, String title, String? artist})>[];
+    for (final Map<String, dynamic> entry
+        in data.whereType<Map<String, dynamic>>()) {
+      final String id = entry['id']?.toString().trim() ?? '';
+      final String title = (entry['title'] as String?)?.trim() ?? '';
+      if (id.isEmpty || title.isEmpty) continue;
+      final Map<String, dynamic>? artistMap =
+          entry['artist'] as Map<String, dynamic>?;
+      final String? artist = (artistMap?['name'] as String?)?.trim();
+      albums.add((id: id, title: title, artist: artist));
+      if (albums.length >= limit) break;
+    }
+    return albums;
+  }
+
   /// Fetches Deezer global chart hits for empty-Search **Trending Now**.
   Future<List<OnlineTrackResult>> fetchTrendingTracks({int limit = 20}) async {
     final Uri uri = Uri.https(

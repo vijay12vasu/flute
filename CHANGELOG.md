@@ -1,5 +1,14 @@
 # Changelog
 
+## v1.2.0 (2026-12-26)
+- Updated app icon to the violet layered-wave eighth-note mark across Android adaptive/monochrome icons and the in-app logo
+- Redesigned the Android opening splash screen on a `#0C0C0E` obsidian canvas with a pure-vector animated eighth note, smooth native exit fade, and matching `FluteRootShell` crossfade
+- Redesigned App Settings and Playlist Settings sheets with clean grouped obsidian cards
+- Added a 5-second active listening threshold before incrementing `playCount` so quick skips and seeks do not skew **Sort by Most Played**
+- Upgraded Online Search to a 4-stage ranking engine with rich/phonetic query normalization, 4-way intent classification, exploratory mood/era/language support, dual LRCLIB + YouTube Music lyric-to-studio bridging, JioSaavn & Deezer album/movie expansion, log-scaled popularity and cross-catalog consensus ranking, bounded on-device personal affinity, 5-second-engaged click learning, `0ms` instant local prefix hits, and strict filtering of Shorts, statuses, ringtones, trailers, and jukeboxes
+- Improved network and UI smoothness with `IOClient` socket pooling and instant reset on Wi-Fi/mobile handoffs, silent transient retries and auto-resume, `15s–45s` ExoPlayer buffering, prewarm throttling during active buffering, a `100 MiB` image cache, DPR-exact artwork decoding, and `FadeForwards` page transitions
+- Fixed swipe-away playback cleanup (`FluteTaskCleanupService`, `android:stopWithTask="false"`, and unconditional `onTaskRemoved()`/`stop()` teardown) so clearing Flute from Recent Apps stops audio and removes notifications while minimizing or locking keeps background playback running
+
 ## v1.1.0 (2026-12-24)
 - Redesigned UI on an obsidian `#0C0C0E` palette with artwork-driven ambient washes, matte tonal surfaces, and offline bundled **Plus Jakarta Sans** typography (Pure Black `#000000` AMOLED preserved)
 - Added motion and layout polish: rounded-corner drag-to-dismiss on Now Playing, floating scrubber timestamp pill, artwork crossfades, sliding 3-tab dock pill, collapsing pinned headers on Playlist Detail and Artist screens, status-bar scroll scrims, stepped Full-Screen Lyrics focus hierarchy, unified bottom sheets, and refreshed Onboarding

@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'online_music_models.dart';
+import 'search_query_analyzer.dart';
 import 'track_language_detector.dart';
 
 /// Hard 3-tier partition guaranteeing official studio originals always appear
@@ -9,7 +12,6 @@ enum SearchResultTier { officialStudio, secondaryOfficial, derivativeRemix }
 /// across track title, artist, and album while dropping unrelated filler results
 /// so `"No matching songs found"` triggers honestly on junk queries.
 abstract final class StrictQueryRelevanceFilter {
-  static final RegExp _nonAlnum = RegExp(r'[^\p{L}\p{N}]+', unicode: true);
   static final RegExp _parenSuffix = RegExp(
     r'\s*[\(\[][^)\]]*(official|lyric|lyrics|audio|video|from|hd|4k|full|remaster)[^)\]]*[\)\]]',
     caseSensitive: false,
@@ -36,6 +38,10 @@ abstract final class StrictQueryRelevanceFilter {
     caseSensitive: false,
   );
   static final RegExp _djTokenPattern = RegExp(r'\bdj\b', caseSensitive: false);
+  static final RegExp _junkTitlePattern = RegExp(
+    r'(?:#\s*shorts?\b|\b(?:shorts?|whatsapp\s*status|full\s*screen\s*status|black\s*screen(?:\s*status)?|lyrics?\s*status|status\s*video|ring\s*tone|tiktok|reels?|1\s*hour|nonstop|jukebox|full\s*album|reaction|review|official\s*trailer|movie\s*trailer|official\s*teaser|movie\s*teaser|glimpse|promo\s*video|making\s*of|behind\s*the\s*scenes|interview|podcast|audio\s*launch|press\s*meet|spoof|parody|dialogue)\b)',
+    caseSensitive: false,
+  );
   static final RegExp _tier2TitlePattern = RegExp(
     r'\b(ost|bgm|theme|score|soundtrack|intro|acoustic|unplugged|reprise|live|concert|lyrical|lyric\s*video|lyrics\s*video)\b',
     caseSensitive: false,
@@ -110,9 +116,51 @@ abstract final class StrictQueryRelevanceFilter {
     'albums',
   };
 
-  /// Lowercase alphanumeric space-collapsed normalization.
+  static const Set<String> _albumSearchFillers = <String>{
+    'album',
+    'albums',
+    'movie',
+    'movies',
+    'film',
+    'films',
+    'soundtrack',
+    'tracklist',
+  };
+
+  /// Whether [track] is a non-music upload (Shorts, WhatsApp/screen status,
+  /// ringtone, trailer, teaser, reaction, interview, 1-hour loop, jukebox)
+  /// that should be dropped unless [query] explicitly searches for those terms.
+  static bool isJunkNonSongUpload(String query, OnlineTrackResult track) {
+    if (_junkTitlePattern.hasMatch(query)) {
+      return false;
+    }
+    if (_junkTitlePattern.hasMatch(track.title)) {
+      return true;
+    }
+    if (track.providerId == OnlineSourceProviders.youtube ||
+        track.providerId == OnlineSourceProviders.newpipe) {
+      final String artist = track.artist?.trim() ?? '';
+      if (artist.isNotEmpty && _junkTitlePattern.hasMatch(artist)) {
+        return true;
+      }
+      if (track.encryptedMediaUrl.toLowerCase().contains('/shorts/')) {
+        return true;
+      }
+      final int? dur = track.durationMs;
+      if (dur != null &&
+          dur > 0 &&
+          !queryRequestsVariant(query) &&
+          (dur < 45000 || dur > 720000)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Rich normalized alphanumeric space-collapsed form (diacritics stripped,
+  /// dotted initials joined, glued artist compounds split).
   static String normalize(String input) {
-    return input.toLowerCase().replaceAll(_nonAlnum, ' ').trim();
+    return SearchQueryAnalyzer.normalizeRich(input);
   }
 
   /// Collapses consecutive repeated letters (`feell` -> `feel`, `arijiit` -> `arijit`).
@@ -476,9 +524,20 @@ abstract final class StrictQueryRelevanceFilter {
   ///
   /// When [query] does not request a variant, original studio tracks from
   /// official artists rank strictly ahead of secondary and derivative versions.
-  static int scoreTrack(String query, OnlineTrackResult track) {
-    final List<String> tokens = tokenizeQuery(query);
-    if (tokens.isEmpty) {
+  static int scoreTrack(
+    String query,
+    OnlineTrackResult track, {
+    SearchPersonalProfile? personalProfile,
+    String? learnedTrackKey,
+  }) {
+    if (isJunkNonSongUpload(query, track)) {
+      return 0;
+    }
+    final AnalyzedSearchQuery analyzed = SearchQueryAnalyzer.analyze(query);
+    final List<String> rawTokens = analyzed.meaningfulTokens.isNotEmpty
+        ? analyzed.meaningfulTokens
+        : tokenizeQuery(query);
+    if (rawTokens.isEmpty) {
       return 0;
     }
 
@@ -491,9 +550,50 @@ abstract final class StrictQueryRelevanceFilter {
     final Set<String> titleWords = _wordSet(normTitle);
     final Set<String> artistWords = _wordSet(normArtist);
     final Set<String> albumWords = _wordSet(normAlbum);
+    final Set<String> phoneticTitleWords = _wordSet(
+      SearchQueryAnalyzer.phoneticKey(normTitle),
+    );
+    final Set<String> phoneticArtistWords = _wordSet(
+      SearchQueryAnalyzer.phoneticKey(normArtist),
+    );
+    final Set<String> phoneticAlbumWords = _wordSet(
+      SearchQueryAnalyzer.phoneticKey(normAlbum),
+    );
+
+    if (analyzed.intent == SearchQueryIntent.exploratoryVibe) {
+      return _scoreExploratoryVibeTrack(
+        query: query,
+        analyzed: analyzed,
+        track: track,
+        tokens: rawTokens,
+        normTitle: normTitle,
+        normArtist: normArtist,
+        normAlbum: normAlbum,
+        titleWords: titleWords,
+        artistWords: artistWords,
+        albumWords: albumWords,
+        phoneticTitleWords: phoneticTitleWords,
+        phoneticArtistWords: phoneticArtistWords,
+        phoneticAlbumWords: phoneticAlbumWords,
+        personalProfile: personalProfile,
+        learnedTrackKey: learnedTrackKey,
+      );
+    }
+
+    final List<String> strippedAlbumTokens = rawTokens
+        .where((String t) => !_albumSearchFillers.contains(t))
+        .toList(growable: false);
+    final List<String> tokens = strippedAlbumTokens.isNotEmpty
+        ? strippedAlbumTokens
+        : rawTokens;
+    final String effectiveQuery = tokens.join(' ');
+
     final String compactAll = collapseRepeatedChars(
       '$normTitle $normArtist $normAlbum'.replaceAll(' ', ''),
     );
+    final String phoneticAll = SearchQueryAnalyzer.phoneticKey(
+      '$normTitle $normArtist $normAlbum',
+    ).replaceAll(' ', '');
 
     int matchedTokens = 0;
     int score = 0;
@@ -507,6 +607,9 @@ abstract final class StrictQueryRelevanceFilter {
         titleWords: titleWords,
         artistWords: artistWords,
         albumWords: albumWords,
+        phoneticTitleWords: phoneticTitleWords,
+        phoneticArtistWords: phoneticArtistWords,
+        phoneticAlbumWords: phoneticAlbumWords,
       );
       if (tokenPoints > 0) {
         matchedTokens += 1;
@@ -514,17 +617,27 @@ abstract final class StrictQueryRelevanceFilter {
       }
     }
 
-    final int artistPoints = artistMatchScore(query, track);
+    final int artistPoints = artistMatchScore(effectiveQuery, track);
     final bool matchedByArtist = artistPoints > 0;
     if (matchedByArtist) {
       score += artistPoints;
     }
+    final int albumPoints = albumMatchScore(effectiveQuery, track);
+    final bool matchedByAlbum = albumPoints > 0;
+    if (matchedByAlbum) {
+      score += albumPoints;
+    }
 
     final String compactQuery = collapseRepeatedChars(tokens.join());
+    final String phoneticQueryCompact = SearchQueryAnalyzer.phoneticKey(
+      tokens.join(' '),
+    ).replaceAll(' ', '');
     final bool compactHit =
-        compactQuery.length >= 4 && compactAll.contains(compactQuery);
+        (compactQuery.length >= 4 && compactAll.contains(compactQuery)) ||
+        (phoneticQueryCompact.length >= 4 &&
+            phoneticAll.contains(phoneticQueryCompact));
 
-    if (!compactHit && !matchedByArtist) {
+    if (!compactHit && !matchedByArtist && !matchedByAlbum) {
       final int requiredHits = tokens.length <= 2
           ? tokens.length
           : ((tokens.length * 0.6).ceil()).clamp(2, tokens.length);
@@ -545,9 +658,16 @@ abstract final class StrictQueryRelevanceFilter {
       score += 90;
     } else if (collapsedCleanTitle.startsWith(collapsedQuery) ||
         collapsedTitle.startsWith(collapsedQuery)) {
-      score += 45;
+      score += analyzed.intent == SearchQueryIntent.prefixInstant ? 75 : 45;
     } else if (collapsedTitle.contains(collapsedQuery)) {
       score += 24;
+    }
+
+    if (analyzed.intent == SearchQueryIntent.prefixInstant) {
+      final String collapsedCleanArtist = collapseRepeatedChars(normArtist);
+      if (collapsedCleanArtist.startsWith(collapsedQuery)) {
+        score += 32;
+      }
     }
 
     if (isOfficialStudioSource(track)) {
@@ -567,7 +687,7 @@ abstract final class StrictQueryRelevanceFilter {
       score += 6;
     }
 
-    final SearchResultTier tier = classifyTier(query, track);
+    final SearchResultTier tier = classifyTier(effectiveQuery, track);
     final bool isOstOrBgm = _ostBgmPattern.hasMatch(track.title);
     if (tier == SearchResultTier.officialStudio) {
       score += 140;
@@ -577,20 +697,164 @@ abstract final class StrictQueryRelevanceFilter {
       score = score > 45 ? score - 38 : 5;
     }
 
+    if (personalProfile != null && !personalProfile.isEmpty) {
+      score += personalProfile.affinityScore(track);
+    }
+    if (learnedTrackKey != null &&
+        learnedTrackKey.isNotEmpty &&
+        tier != SearchResultTier.derivativeRemix) {
+      final String candidateKey = SearchQueryAnalyzer.canonicalTrackKey(
+        track.title,
+        track.artist,
+      );
+      if (candidateKey == learnedTrackKey) {
+        score += 220;
+      }
+    }
+
     return score;
+  }
+
+  static int _scoreExploratoryVibeTrack({
+    required String query,
+    required AnalyzedSearchQuery analyzed,
+    required OnlineTrackResult track,
+    required List<String> tokens,
+    required String normTitle,
+    required String normArtist,
+    required String normAlbum,
+    required Set<String> titleWords,
+    required Set<String> artistWords,
+    required Set<String> albumWords,
+    required Set<String> phoneticTitleWords,
+    required Set<String> phoneticArtistWords,
+    required Set<String> phoneticAlbumWords,
+    SearchPersonalProfile? personalProfile,
+    String? learnedTrackKey,
+  }) {
+    final SearchResultTier tier = classifyTier(query, track);
+    final bool official = isOfficialStudioSource(track);
+    int score = official
+        ? 45
+        : (tier != SearchResultTier.derivativeRemix ? 28 : 10);
+
+    for (final String token in tokens) {
+      score += _scoreToken(
+        token: token,
+        normTitle: normTitle,
+        normArtist: normArtist,
+        normAlbum: normAlbum,
+        titleWords: titleWords,
+        artistWords: artistWords,
+        albumWords: albumWords,
+        phoneticTitleWords: phoneticTitleWords,
+        phoneticArtistWords: phoneticArtistWords,
+        phoneticAlbumWords: phoneticAlbumWords,
+      );
+    }
+
+    if (analyzed.detectedLanguage != null) {
+      final String candLang = TrackLanguageDetector.detect(
+        explicitLanguage: track.language,
+        title: track.title,
+        artist: track.artist,
+        album: track.album,
+      );
+      if (candLang == analyzed.detectedLanguage) {
+        score += 65;
+      } else if (candLang.isNotEmpty ||
+          TrackLanguageDetector.hasConflictingLanguageCue(
+            expectedLanguage: analyzed.detectedLanguage!,
+            title: track.title,
+            artist: track.artist,
+            album: track.album,
+          )) {
+        score = score > 55 ? score - 50 : 5;
+      }
+    }
+
+    score += _popularityBoost(track);
+    final int? dur = track.durationMs;
+    if (dur != null && dur >= 105000 && dur <= 450000) {
+      score += 24;
+    }
+    if (tier == SearchResultTier.officialStudio) {
+      score += 140;
+    } else if (tier == SearchResultTier.secondaryOfficial) {
+      score += 60;
+    } else {
+      score = score > 45 ? score - 38 : 5;
+    }
+
+    if (personalProfile != null && !personalProfile.isEmpty) {
+      score += personalProfile.affinityScore(track);
+    }
+    if (learnedTrackKey != null &&
+        learnedTrackKey.isNotEmpty &&
+        tier != SearchResultTier.derivativeRemix &&
+        SearchQueryAnalyzer.canonicalTrackKey(track.title, track.artist) ==
+            learnedTrackKey) {
+      score += 220;
+    }
+    return score;
+  }
+
+  /// Resolves the strongest previously clicked & engaged track key matching
+  /// [query] (exact normalized query or matching query prefix of >= 3 chars).
+  static String? matchLearnedTrackKey(
+    String query,
+    Map<String, String> learnedMap,
+  ) {
+    if (learnedMap.isEmpty) {
+      return null;
+    }
+    final String norm = SearchQueryAnalyzer.normalizeRich(query);
+    if (norm.length < 2) {
+      return null;
+    }
+    final String? exact = learnedMap[norm];
+    if (exact != null && exact.isNotEmpty) {
+      return exact;
+    }
+    if (norm.length < 3) {
+      return null;
+    }
+    String? bestKey;
+    int bestLen = 0;
+    for (final MapEntry<String, String> entry in learnedMap.entries) {
+      if (entry.value.isEmpty) {
+        continue;
+      }
+      final String k = entry.key;
+      if (k.startsWith(norm) || (k.length >= 3 && norm.startsWith(k))) {
+        final int overlapLen = k.startsWith(norm) ? norm.length : k.length;
+        if (overlapLen > bestLen) {
+          bestLen = overlapLen;
+          bestKey = entry.value;
+        }
+      }
+    }
+    return bestKey;
   }
 
   /// Filters, deduplicates, merges cross-catalog studio originals, and enforces
   /// strict 3-tier ordering for [tracks] matching [query].
   static List<OnlineTrackResult> filterMergeAndRank(
     String query,
-    Iterable<OnlineTrackResult> tracks,
-  ) {
+    Iterable<OnlineTrackResult> tracks, {
+    SearchPersonalProfile? personalProfile,
+    String? learnedTrackKey,
+  }) {
     final bool queryWantsVariant = queryRequestsVariant(query);
     final List<_MergedTrackGroup> groups = <_MergedTrackGroup>[];
 
     for (final OnlineTrackResult track in tracks) {
-      final int score = scoreTrack(query, track);
+      final int score = scoreTrack(
+        query,
+        track,
+        personalProfile: personalProfile,
+        learnedTrackKey: learnedTrackKey,
+      );
       if (score <= 0) {
         continue;
       }
@@ -755,20 +1019,22 @@ abstract final class StrictQueryRelevanceFilter {
       return 0;
     }
     if (track.providerId == OnlineSourceProviders.jiosaavn) {
-      if (rank >= 100000000) return 160;
-      if (rank >= 25000000) return 120;
-      if (rank >= 5000000) return 80;
-      if (rank >= 1000000) return 50;
-      if (rank >= 200000) return 20;
-      if (rank >= 10000) return -110;
-      // Low-play homonyms (< 10k plays) sit below mainstream hits.
-      return -150;
+      if (rank < 10000) {
+        // Low-play homonyms (< 10k plays) sit below mainstream hits.
+        return -150;
+      }
+      if (rank < 50000) {
+        return -125;
+      }
+      if (rank < 200000) {
+        return -55;
+      }
+      final double scaled = (math.log(rank / 200000) / math.ln10) * 52.0;
+      return scaled.round().clamp(10, 165);
     }
     // Deezer / catalog rank (0..1,000,000).
-    if (rank >= 750000) return 85;
-    if (rank >= 450000) return 65;
-    if (rank >= 150000) return 40;
-    return 15;
+    final double catalogScaled = (math.log(1 + rank / 10000) / math.ln10) * 48.0;
+    return catalogScaled.round().clamp(10, 95);
   }
 
   static final RegExp _fromOrStudioClause = RegExp(
@@ -1052,6 +1318,9 @@ abstract final class StrictQueryRelevanceFilter {
       return 0;
     }
     final String collapsedArtist = collapseRepeatedChars(normArtist);
+    final Set<String> phoneticArtistWords = _wordSet(
+      SearchQueryAnalyzer.phoneticKey(normArtist),
+    );
 
     final List<String> filteredTokens = rawTokens
         .where((String t) => !_artistSearchFillers.contains(t))
@@ -1072,6 +1341,9 @@ abstract final class StrictQueryRelevanceFilter {
         prefixWeight: 13,
         typoWeight: 10,
         allowTwoEditsForLongTokens: true,
+        phoneticToken: SearchQueryAnalyzer.phoneticKey(token),
+        phoneticFieldWords: phoneticArtistWords,
+        phoneticWeight: 11,
       );
       if (p > 0) {
         hits += 1;
@@ -1125,6 +1397,98 @@ abstract final class StrictQueryRelevanceFilter {
   /// Whether [track]'s artist/composer matches [query] (exact or fuzzy).
   static bool isArtistMatch(String query, OnlineTrackResult track) =>
       artistMatchScore(query, track) > 0;
+
+  /// Returns a positive score when [track]'s album/movie name matches [query]
+  /// (exact, prefix, or fuzzy), ensuring soundtrack songs from a queried movie
+  /// stay grouped cleanly under **Songs**.
+  static int albumMatchScore(String query, OnlineTrackResult track) {
+    final List<String> rawTokens = tokenizeQuery(query);
+    if (rawTokens.isEmpty) {
+      return 0;
+    }
+    final List<String> filteredTokens = rawTokens
+        .where((String t) => !_albumSearchFillers.contains(t))
+        .toList(growable: false);
+    final List<String> effectiveTokens = filteredTokens.isNotEmpty
+        ? filteredTokens
+        : rawTokens;
+    final String normAlbum = normalize(track.album ?? '');
+    if (normAlbum.isEmpty) {
+      return 0;
+    }
+    final Set<String> albumWords = _wordSet(normAlbum);
+    if (albumWords.isEmpty) {
+      return 0;
+    }
+    final String collapsedAlbum = collapseRepeatedChars(normAlbum);
+    int hits = 0;
+    int points = 0;
+    for (final String token in effectiveTokens) {
+      final int p = _fieldScore(
+        token,
+        albumWords,
+        collapsedAlbum,
+        exactWeight: 14,
+        prefixWeight: 10,
+        typoWeight: 7,
+      );
+      if (p > 0) {
+        hits += 1;
+        points += p;
+      }
+    }
+    final int required = effectiveTokens.length <= 2
+        ? effectiveTokens.length
+        : ((effectiveTokens.length * 0.65).ceil()).clamp(
+            2,
+            effectiveTokens.length,
+          );
+    if (hits >= required) {
+      final String joinedQuery = collapseRepeatedChars(
+        effectiveTokens.join(' '),
+      );
+      final int exactBonus = collapsedAlbum == joinedQuery ? 24 : 8;
+      return points + exactBonus;
+    }
+    return 0;
+  }
+
+  /// Whether [track]'s album/movie title matches [query].
+  static bool isAlbumMatch(String query, OnlineTrackResult track) =>
+      albumMatchScore(query, track) > 0;
+
+  /// Whether [tracks] already contains a strong Tier 1 direct title, artist, or
+  /// album match for [query] (as opposed to sparse/loose word matches from a
+  /// lyric snippet search).
+  static bool hasStrongDirectMatch(
+    String query,
+    List<OnlineTrackResult> tracks,
+  ) {
+    final List<String> tokens = tokenizeQuery(query)
+        .where((String t) => !_albumSearchFillers.contains(t))
+        .toList(growable: false);
+    if (tokens.isEmpty || tracks.isEmpty) {
+      return false;
+    }
+    final String collapsedQuery = collapseRepeatedChars(tokens.join(' '));
+    for (final OnlineTrackResult t in tracks.take(8)) {
+      if (classifyTier(query, t) == SearchResultTier.derivativeRemix) {
+        continue;
+      }
+      final String cleanNormTitle = collapseRepeatedChars(
+        normalize(cleanStudioTitle(t.title)),
+      );
+      if (cleanNormTitle == collapsedQuery ||
+          (collapsedQuery.length >= 4 &&
+              cleanNormTitle.contains(collapsedQuery))) {
+        return true;
+      }
+      if (isArtistMatch(query, t) || isAlbumMatch(query, t)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   /// Detects a canonical correctly-spelled artist name from provider
   /// corrections, autocomplete suggestions, or official-catalog track artists
@@ -1376,8 +1740,7 @@ abstract final class StrictQueryRelevanceFilter {
     final List<OnlineArtistHighlight> artists = rawArtists
         .take(maxItems)
         .toList(growable: false);
-    final List<OnlineAlbumHighlight> albums = albumMap.values
-        .take(maxItems)
+    final List<OnlineAlbumHighlight> rawAlbums = albumMap.values
         .map(
           (e) => OnlineAlbumHighlight(
             title: e.title,
@@ -1387,6 +1750,37 @@ abstract final class StrictQueryRelevanceFilter {
             albumId: e.id,
           ),
         )
+        .toList();
+    if (query != null && query.trim().isNotEmpty && rawAlbums.length > 1) {
+      rawAlbums.sort((OnlineAlbumHighlight a, OnlineAlbumHighlight b) {
+        final int matchA = albumMatchScore(
+          query,
+          OnlineTrackResult(
+            providerId: OnlineSourceProviders.jiosaavn,
+            remoteId: 'alb-a',
+            title: '',
+            album: a.title,
+            encryptedMediaUrl: '',
+          ),
+        );
+        final int matchB = albumMatchScore(
+          query,
+          OnlineTrackResult(
+            providerId: OnlineSourceProviders.jiosaavn,
+            remoteId: 'alb-b',
+            title: '',
+            album: b.title,
+            encryptedMediaUrl: '',
+          ),
+        );
+        if (matchA != matchB) {
+          return matchB.compareTo(matchA);
+        }
+        return b.trackCount.compareTo(a.trackCount);
+      });
+    }
+    final List<OnlineAlbumHighlight> albums = rawAlbums
+        .take(maxItems)
         .toList(growable: false);
     return (
       artists: List<OnlineArtistHighlight>.unmodifiable(artists),
@@ -1503,7 +1897,10 @@ abstract final class StrictQueryRelevanceFilter {
           break;
         }
       }
-      if ((hasTitleHit || isArtistMatch(query, item)) && primary.length < 10) {
+      if ((hasTitleHit ||
+              isArtistMatch(query, item) ||
+              isAlbumMatch(query, item)) &&
+          primary.length < 10) {
         primary.add(item);
       } else {
         related.add(item);
@@ -1537,7 +1934,18 @@ abstract final class StrictQueryRelevanceFilter {
     if (normalized.isEmpty) {
       return const <String>{};
     }
-    return normalized.split(' ').where((String w) => w.isNotEmpty).toSet();
+    final List<String> parts = normalized
+        .split(' ')
+        .where((String w) => w.isNotEmpty)
+        .toList(growable: false);
+    final Set<String> words = parts.toSet();
+    // Join consecutive single-letter initials (e.g. "A. R. Rahman" -> "ar").
+    for (int i = 0; i < parts.length - 1; i++) {
+      if (parts[i].length == 1 && parts[i + 1].length == 1) {
+        words.add('${parts[i]}${parts[i + 1]}');
+      }
+    }
+    return words;
   }
 
   static int _scoreToken({
@@ -1548,7 +1956,11 @@ abstract final class StrictQueryRelevanceFilter {
     required Set<String> titleWords,
     required Set<String> artistWords,
     required Set<String> albumWords,
+    Set<String> phoneticTitleWords = const <String>{},
+    Set<String> phoneticArtistWords = const <String>{},
+    Set<String> phoneticAlbumWords = const <String>{},
   }) {
+    final String phoneticToken = SearchQueryAnalyzer.phoneticKey(token);
     final int titleScore = _fieldScore(
       token,
       titleWords,
@@ -1556,6 +1968,9 @@ abstract final class StrictQueryRelevanceFilter {
       exactWeight: 18,
       prefixWeight: 13,
       typoWeight: 9,
+      phoneticToken: phoneticToken,
+      phoneticFieldWords: phoneticTitleWords,
+      phoneticWeight: 12,
     );
     if (titleScore > 0) {
       return titleScore;
@@ -1569,6 +1984,9 @@ abstract final class StrictQueryRelevanceFilter {
       prefixWeight: 9,
       typoWeight: 7,
       allowTwoEditsForLongTokens: true,
+      phoneticToken: phoneticToken,
+      phoneticFieldWords: phoneticArtistWords,
+      phoneticWeight: 8,
     );
     if (artistScore > 0) {
       return artistScore;
@@ -1581,6 +1999,9 @@ abstract final class StrictQueryRelevanceFilter {
       exactWeight: 10,
       prefixWeight: 7,
       typoWeight: 5,
+      phoneticToken: phoneticToken,
+      phoneticFieldWords: phoneticAlbumWords,
+      phoneticWeight: 6,
     );
   }
 
@@ -1592,6 +2013,9 @@ abstract final class StrictQueryRelevanceFilter {
     required int prefixWeight,
     required int typoWeight,
     bool allowTwoEditsForLongTokens = false,
+    String? phoneticToken,
+    Set<String> phoneticFieldWords = const <String>{},
+    int phoneticWeight = 0,
   }) {
     if (fieldWords.isEmpty && collapsedField.isEmpty) {
       return 0;
@@ -1609,6 +2033,14 @@ abstract final class StrictQueryRelevanceFilter {
       }
     }
 
+    if (phoneticToken != null &&
+        phoneticToken.length >= 3 &&
+        phoneticFieldWords.isNotEmpty) {
+      if (phoneticFieldWords.contains(phoneticToken)) {
+        return phoneticWeight > 0 ? phoneticWeight : typoWeight;
+      }
+    }
+
     if (rawToken.length >= 2 || collapsedQuery.length >= 2) {
       for (final String word in fieldWords) {
         final String collapsedWord = collapseRepeatedChars(word);
@@ -1616,6 +2048,11 @@ abstract final class StrictQueryRelevanceFilter {
             collapsedWord.startsWith(collapsedQuery)) {
           return prefixWeight;
         }
+      }
+      if (phoneticToken != null &&
+          phoneticToken.length >= 4 &&
+          phoneticFieldWords.any((String p) => p.startsWith(phoneticToken))) {
+        return (phoneticWeight > 0 ? phoneticWeight : prefixWeight);
       }
       if (collapsedQuery.length >= 3 &&
           collapsedField.contains(collapsedQuery)) {

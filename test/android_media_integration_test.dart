@@ -17,6 +17,8 @@ void main() {
       );
       expect(manifest, contains('android.intent.action.MEDIA_BUTTON'));
       expect(manifest, contains('android:exported="true"'));
+      expect(manifest, contains('android:stopWithTask="false"'));
+      expect(manifest, contains('.FluteTaskCleanupService'));
     },
   );
 }

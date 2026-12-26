@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../cloud_providers/cloud_models.dart';
 import '../../cloud_providers/cloud_providers.dart';
 import '../../online_music/online_music.dart';
+import '../../online_music/shared_http_client.dart';
 import '../../stream_links/stream_link_models.dart';
 import '../../stream_links/stream_links.dart';
 import '../audio_metadata/artwork_tag_fixer_service.dart';
@@ -51,11 +52,15 @@ class ActiveNetworkTransportController extends Notifier<FluteNetworkTransport> {
     return FluteNetworkTransport.unknown;
   }
 
-  /// Queries native connectivity transport safely.
+  /// Queries native connectivity transport safely, resetting pooled sockets on
+  /// Wi-Fi <-> cellular transitions so dead connections never stall playback.
   Future<void> refresh() async {
     final FluteNetworkTransport next = await NativeDeviceFeatures.instance
         .getNetworkTransport();
     if (ref.mounted && next != state) {
+      if (state != FluteNetworkTransport.unknown) {
+        SharedHttpClientPool.instance.reset();
+      }
       state = next;
     }
   }

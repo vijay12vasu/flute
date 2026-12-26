@@ -17,6 +17,7 @@ export 'aggregated_music_provider.dart';
 export 'lyrics/lrclib_lyrics_service.dart';
 export 'online_music_models.dart';
 export 'online_music_provider.dart';
+export 'search_query_analyzer.dart';
 export 'strict_query_relevance_filter.dart';
 
 /// Provides the unified multi-source [OnlineMusicProvider] combining global

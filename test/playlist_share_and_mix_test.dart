@@ -36,4 +36,15 @@ void main() {
     expect(result, 'recovered');
     expect(attempts, 2);
   });
+
+  test('SharedHttpClientPool acquires persistent client and swaps cleanly on reset', () {
+    final client1 = SharedHttpClientPool.instance.acquire();
+    final client2 = SharedHttpClientPool.instance.acquire();
+    expect(identical(client1, client2), isTrue);
+
+    SharedHttpClientPool.instance.reset();
+    final client3 = SharedHttpClientPool.instance.acquire();
+    expect(identical(client1, client3), isFalse);
+    SharedHttpClientPool.instance.close();
+  });
 }
